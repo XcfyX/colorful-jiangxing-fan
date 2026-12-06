@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 
@@ -18,6 +19,11 @@ public class EcConfig
     public int NightEndHour { get; set; } = 7;
     public bool GuardFanConflict { get; set; } = true;
     public bool EnableHotkeys { get; set; } = true;
+    public bool ShowMiniHud { get; set; } = true;
+    public bool AppAutoSwitchEnabled { get; set; } = true;
+    public bool NightSilentLock { get; set; } = true;
+    public int LocalApiPort { get; set; } = 18737;
+    public List<string> PerformanceApps { get; set; } = new() { "blender", "Overwatch", "HogwartsLegacy", "Adobe Premiere Pro" };
 
     public static EcConfig Load(string path)
     {
