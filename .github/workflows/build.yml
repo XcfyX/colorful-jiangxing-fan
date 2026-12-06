@@ -1,0 +1,37 @@
+name: Build X15 FanSilencer Nako Edition
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish framework-dependent Win64 build
+        shell: pwsh
+        run: |
+          dotnet publish src/FanSilencer/FanSilencer.csproj -c Release -r win-x64 --no-self-contained -o dist
+          Compress-Archive -Path dist\* -DestinationPath X15-FanSilencer-Nako-v1.0.zip -Force
+
+      - name: Publish Release v1.0.0-nako
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete v1.0.0-nako --yes 2>$null
+          git push origin :refs/tags/v1.0.0-nako 2>$null
+          gh release create v1.0.0-nako X15-FanSilencer-Nako-v1.0.zip `
+            --title "X15 FanSilencer Nako Edition v1.0" `
+            --notes "定制版：去除 97°C 软件全速强切保护；新增夜间 ≤50% 封顶预设与托盘一键切换；升级 5 帧中位数滤波 + 4% 换区防抖。"
