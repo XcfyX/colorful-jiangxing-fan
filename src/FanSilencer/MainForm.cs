@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -292,7 +292,7 @@ internal class MainForm : Form
 
     private void SetupUi()
     {
-        Text = "将星风扇管家 v0.5";
+        Text = "X15 风扇管家 · Nako Edition v1.0";
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -331,11 +331,13 @@ internal class MainForm : Form
             CurveManager.SaveToFile();   // 拖动/加点/删点即持久化，重启不丢
         };
 
-        var btnPreset = new Button { Bounds = new Rectangle(20, 442, 140, 32), Text = "均衡预置" };
+        var btnNight = new Button { Bounds = new Rectangle(20, 442, 108, 32), Text = "夜间 ≤50%", BackColor = Color.FromArgb(215, 228, 245) };
+        btnNight.Click += (_, _) => LoadNightPreset();
+        var btnPreset = new Button { Bounds = new Rectangle(134, 442, 108, 32), Text = "日间均衡" };
         btnPreset.Click += (_, _) => LoadPreset();
-        var btnApply = new Button { Bounds = new Rectangle(175, 442, 145, 32), Text = "应用曲线", BackColor = Color.FromArgb(210, 230, 160) };
+        var btnApply = new Button { Bounds = new Rectangle(248, 442, 114, 32), Text = "应用曲线", BackColor = Color.FromArgb(210, 230, 160) };
         btnApply.Click += (_, _) => ApplyEditorCurve();
-        var btnStock = new Button { Bounds = new Rectangle(335, 442, 145, 32), Text = "还原原厂默认" };
+        var btnStock = new Button { Bounds = new Rectangle(368, 442, 112, 32), Text = "还原原厂" };
         btnStock.Click += (_, _) => SelectMode(0);
 
         _chkAutoApply.SetBounds(20, 484, 0, 22); _chkAutoApply.AutoSize = true;
@@ -353,14 +355,14 @@ internal class MainForm : Form
         _lblHint.SetBounds(20, 512, 465, 76);
         _lblHint.ForeColor = Color.Gray;
         _lblHint.Text = "多点曲线按温度自动换区写入 EC；拖动自动保存，点「应用曲线」立即生效；\r\n" +
-                        "外部改动 3 秒内顶回；97° 兜底、回落 4 秒恢复；还原原厂默认会作废快照。\r\n" +
+                        "外部改动 3 秒内顶回；已移除 97° 软件强切全速（5 帧平滑防抖）；\r\n" +
                         "请勿与 CC3.0 同时调风扇。主显示为游戏加加口径，括号 EC 为风扇实际依据。";
 
         Controls.AddRange(new Control[]
         {
             _lblStatus, _lblCpu, _lblGpu, _lblRpm, gb,
             _rbFanCpu, _rbFanGpu, lblDrag, _editor,
-            btnPreset, btnApply, btnStock,
+            btnNight, btnPreset, btnApply, btnStock,
             _chkAutoApply, chkAutostart, linkLog, _lblHint
         });
     }
@@ -370,7 +372,9 @@ internal class MainForm : Form
         var menu = new ContextMenuStrip();
         menu.Items.Add("打开主窗口", null, (_, _) => ShowAndActivate());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("应用静音曲线（覆盖 CC3.0）", null, (_, _) => { ShowAndActivate(); ApplyEditorCurve(); });
+        menu.Items.Add("一键夜间 ≤50% 静音", null, (_, _) => { LoadNightPreset(); ApplyEditorCurve(); });
+        menu.Items.Add("一键日间均衡曲线", null, (_, _) => { LoadPreset(); ApplyEditorCurve(); });
+        menu.Items.Add("应用当前曲线（覆盖 CC3.0）", null, (_, _) => { ShowAndActivate(); ApplyEditorCurve(); });
         menu.Items.Add("恢复接管前的 CC3.0 调度", null, (_, _) => { _controller.RestoreControlCenterState(); SyncUiMode(); RefreshUi(); });
         menu.Items.Add("自动（原厂）", null, (_, _) => SelectMode(0));
         menu.Items.Add(new ToolStripSeparator());
@@ -379,7 +383,7 @@ internal class MainForm : Form
         _tray = new NotifyIcon
         {
             Icon = SystemIcons.Application,
-            Text = "将星风扇管家",
+            Text = "X15 风扇管家 · Nako",
             Visible = true,
             ContextMenuStrip = menu
         };
@@ -394,10 +398,18 @@ internal class MainForm : Form
 
     private void SaveEditorToCurrentFan() => _editor.SaveTo(CurrentFanCurve);
 
+    private void LoadNightPreset()
+    {
+        CurveManager.ReplaceCurves(CurveManager.NightCpu(), CurveManager.NightGpu());
+        SyncEditorToCurrentFan();
+        CurveManager.SaveToFile();
+    }
+
     private void LoadPreset()
     {
         CurveManager.ReplaceCurves(CurveManager.DefaultCpu(), CurveManager.DefaultGpu());
         SyncEditorToCurrentFan();
+        CurveManager.SaveToFile();
     }
 
     private void ApplyEditorCurve()
@@ -517,7 +529,7 @@ internal class MainForm : Form
             _lblGpu.Text = $"GPU：{(gpuT >= 0 ? gpuT.ToString() : "--")}°C   风扇 {t.Gpu1Duty * 100 / 255}%   约 {OemTelemetry.DisplayRpm(t.Gpu1RpmRaw)} RPM";
             _lblRpm.ForeColor = Color.DimGray;
             _lblRpm.Text = $"CPU 曲线 {Pts(CurveManager.Cpu)}（EC 口径）\r\nGPU 曲线 {Pts(CurveManager.Gpu)}";
-            _tray.Text = $"将星风扇管家  CPU {cpuTray}°C / GPU {(gpuT >= 0 ? gpuT.ToString() : "--")}°C";
+            _tray.Text = $"X15 风扇管家  CPU {cpuTray}°C / GPU {(gpuT >= 0 ? gpuT.ToString() : "--")}°C";
         }
         else
         {
