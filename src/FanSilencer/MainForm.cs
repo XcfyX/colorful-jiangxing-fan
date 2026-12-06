@@ -228,6 +228,12 @@ internal class MainForm : Form
     private string _lastScheduleSlot = "";
     private bool _manualOverrideThisSlot;
     private bool _appBoostActive;
+    private bool _lastAcPlugged = true;
+    private readonly FlatPillButton _tabTools = new();
+    private readonly Panel _pnlTools = new();
+    private readonly ListBox _lstProcs = new();
+    private readonly Label _lblToolResult = new();
+    private List<ProcMemItem> _topProcs = new();
 
     // Header
     private readonly Label _lblTitle = new();
@@ -277,7 +283,7 @@ internal class MainForm : Form
     {
         string appDir = AppContext.BaseDirectory;
         Logger.Init(Path.Combine(appDir, "logs"));
-        Logger.Info("===== X15 Control · Nako Edition v5.0 启动 =====");
+        Logger.Info("===== X15 Control · Nako Edition v6.0 启动 =====");
         SensorSource.Init();
 
         _cfg = EcConfig.Load(Path.Combine(appDir, "config.json"));
@@ -360,7 +366,9 @@ internal class MainForm : Form
                 var (ramPct, ramUsed, ramTot) = SystemTools.GetRamInfo();
                 return new
                 {
-                    version = "5.0.0-nako",
+                    version = "6.0.0-nako",
+                    acPlugged = SystemTools.GetPowerInfo().acPlugged,
+                    batteryPct = SystemTools.GetPowerInfo().batteryPct,
                     profile = PowerProfileManager.CurrentProfile.ToString(),
                     summary = PowerProfileManager.CurrentSummary,
                     cpuMaxFreqMhz = PowerProfileManager.CurrentMaxFreqMhz,
@@ -409,7 +417,7 @@ internal class MainForm : Form
 
     private void SetupUi()
     {
-        Text = "X15 Control · Nako Edition v5.0";
+        Text = "X15 Control · Nako Edition v6.0";
         BackColor = Theme.BgWindow;
         ForeColor = Theme.TextMain;
         FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -521,19 +529,22 @@ internal class MainForm : Form
         _btnApplyPower.Click += (_, _) => ApplyCustomPowerFromUi();
 
         // ---- Right Column (x = 318..860, width 542) ----
-        _tabCpu.SetBounds(318, 64, 86, 28); _tabCpu.Label = "CPU 曲线"; _tabCpu.Selected = true;
+        _tabCpu.SetBounds(318, 64, 78, 28); _tabCpu.Label = "CPU 曲线"; _tabCpu.Selected = true;
         _tabCpu.Click += (_, _) => SwitchRightTab(0);
 
-        _tabGpu.SetBounds(410, 64, 86, 28); _tabGpu.Label = "GPU 曲线";
+        _tabGpu.SetBounds(402, 64, 78, 28); _tabGpu.Label = "GPU 曲线";
         _tabGpu.Click += (_, _) => SwitchRightTab(1);
 
-        _tabGraph.SetBounds(502, 64, 86, 28); _tabGraph.Label = "实时监控"; _tabGraph.CustomAccent = Theme.AccentCyan;
+        _tabGraph.SetBounds(486, 64, 78, 28); _tabGraph.Label = "实时监控"; _tabGraph.CustomAccent = Theme.AccentCyan;
         _tabGraph.Click += (_, _) => SwitchRightTab(2);
 
-        _tabRules.SetBounds(594, 64, 86, 28); _tabRules.Label = "智能规则"; _tabRules.CustomAccent = Theme.AccentGrn;
+        _tabRules.SetBounds(570, 64, 78, 28); _tabRules.Label = "智能规则"; _tabRules.CustomAccent = Theme.AccentGrn;
         _tabRules.Click += (_, _) => SwitchRightTab(3);
 
-        _btnApplyCurve.SetBounds(752, 64, 108, 28); _btnApplyCurve.Label = "写入 EC"; _btnApplyCurve.Primary = true;
+        _tabTools.SetBounds(654, 64, 78, 28); _tabTools.Label = "系统工具"; _tabTools.CustomAccent = Theme.AccentAmb;
+        _tabTools.Click += (_, _) => SwitchRightTab(4);
+
+        _btnApplyCurve.SetBounds(760, 64, 100, 28); _btnApplyCurve.Label = "写入 EC"; _btnApplyCurve.Primary = true;
         _btnApplyCurve.Click += (_, _) => ApplyEditorCurve();
 
         _editor.SetBounds(318, 102, 542, 356);
@@ -544,6 +555,7 @@ internal class MainForm : Form
         _graph.Visible = false;
 
         BuildRulesPanel();
+        BuildToolsPanel();
 
         // Bottom control strip
         _modeCustom.SetBounds(318, 467, 86, 26); _modeCustom.Label = "自定义曲线";
@@ -584,7 +596,7 @@ internal class MainForm : Form
             _lblTitle, _lblStatus, _lblRam, _btnHud, _btnTurbo, _btnTrimRam, _btnAutostart, _btnLog, _btnStock, div,
             _cardCpu, _cardGpu, lblSec1, _profNight, _profBalanced, _profPerf,
             lblSec2, _cmbFreq, _cmbBoost, _btnApplyPower,
-            _tabCpu, _tabGpu, _tabGraph, _tabRules, _btnApplyCurve, _editor, _graph, _pnlRules,
+            _tabCpu, _tabGpu, _tabGraph, _tabRules, _tabTools, _btnApplyCurve, _editor, _graph, _pnlRules, _pnlTools,
             _modeCustom, _modeSilent, _modeAuto, _btnSchedule, _btnGuard, _lblFooter
         });
     }
@@ -646,12 +658,92 @@ internal class MainForm : Form
         });
     }
 
+    private void BuildToolsPanel()
+    {
+        _pnlTools.SetBounds(318, 102, 542, 356);
+        _pnlTools.BackColor = Theme.BgInput;
+        _pnlTools.Visible = false;
+
+        var lbl1 = new Label { Bounds = new Rectangle(18, 14, 300, 20), Font = Theme.FontTitle, ForeColor = Theme.TextMain, Text = "一键系统优化工具箱" };
+
+        var btnClean = new FlatPillButton { Bounds = new Rectangle(18, 42, 122, 30), Label = "清理临时缓存", Primary = true };
+        btnClean.Click += (_, _) =>
+        {
+            var (mb, cnt) = SystemTools.CleanTempCaches();
+            _lblToolResult.Text = $"缓存清理完成：删除 {cnt} 个文件，释放 {mb} MB";
+            RefreshUi();
+        };
+
+        var btnTrim = new FlatPillButton { Bounds = new Rectangle(148, 42, 114, 30), Label = "释放闲置内存" };
+        btnTrim.Click += (_, _) =>
+        {
+            int mb = SystemTools.TrimMemoryMb();
+            _lblToolResult.Text = $"内存瘦身完成：释放约 {mb} MB";
+            RefreshTopProcs();
+            RefreshUi();
+        };
+
+        var btnWeb = new FlatPillButton { Bounds = new Rectangle(270, 42, 126, 30), Label = "打开 Web 控制台", CustomAccent = Theme.AccentCyan, Selected = true };
+        btnWeb.Click += (_, _) => { try { Process.Start(new ProcessStartInfo($"http://127.0.0.1:{_cfg.LocalApiPort}/") { UseShellExecute = true }); } catch { } };
+
+        var btnBat = new FlatPillButton { Bounds = new Rectangle(404, 42, 120, 30), Label = _cfg.BatteryAutoSave ? "拔电省电:开" : "拔电省电:关", Selected = _cfg.BatteryAutoSave };
+        btnBat.Click += (_, _) =>
+        {
+            _cfg.BatteryAutoSave = !_cfg.BatteryAutoSave;
+            btnBat.Label = _cfg.BatteryAutoSave ? "拔电省电:开" : "拔电省电:关";
+            btnBat.Selected = _cfg.BatteryAutoSave;
+            btnBat.Invalidate();
+            SaveConfig();
+        };
+
+        _lblToolResult.SetBounds(18, 80, 506, 18);
+        _lblToolResult.Font = Theme.FontSmall;
+        _lblToolResult.ForeColor = Theme.AccentGrn;
+        _lblToolResult.Text = "提示：缓存清理会自动跳过近 15 分钟活跃文件，不影响正在进行的编译任务。";
+
+        var lbl2 = new Label { Bounds = new Rectangle(18, 108, 260, 20), Font = Theme.FontTitle, ForeColor = Theme.TextMain, Text = "内存占用 Top 6 进程雷达" };
+        var btnRef = new FlatPillButton { Bounds = new Rectangle(356, 104, 78, 26), Label = "刷新列表" };
+        btnRef.Click += (_, _) => RefreshTopProcs();
+        var btnKill = new FlatPillButton { Bounds = new Rectangle(442, 104, 82, 26), Label = "结束选中", CustomAccent = Theme.AccentAmb };
+        btnKill.Click += (_, _) =>
+        {
+            int idx = _lstProcs.SelectedIndex;
+            if (idx >= 0 && idx < _topProcs.Count)
+            {
+                var item = _topProcs[idx];
+                if (SystemTools.KillProcessById(item.Pid))
+                {
+                    _lblToolResult.Text = $"已结束进程 {item.Name} (PID {item.Pid}，原占 {item.MemMb} MB)";
+                    RefreshTopProcs();
+                }
+            }
+        };
+
+        _lstProcs.SetBounds(18, 138, 506, 198);
+        _lstProcs.BackColor = Theme.BgCard;
+        _lstProcs.ForeColor = Theme.TextMain;
+        _lstProcs.BorderStyle = BorderStyle.FixedSingle;
+        _lstProcs.Font = new Font("Cascadia Mono", 9F);
+
+        _pnlTools.Controls.AddRange(new Control[] { lbl1, btnClean, btnTrim, btnWeb, btnBat, _lblToolResult, lbl2, btnRef, btnKill, _lstProcs });
+    }
+
+    private void RefreshTopProcs()
+    {
+        _topProcs = SystemTools.GetTopMemoryProcesses(6);
+        _lstProcs.Items.Clear();
+        foreach (var p in _topProcs)
+            _lstProcs.Items.Add($"{p.MemMb,5} MB   PID {p.Pid,-6}   {p.Name}");
+    }
+
     private void SwitchRightTab(int tab)
     {
         _rightTab = tab;
         _editor.Visible = tab is 0 or 1;
         _graph.Visible = tab == 2;
         _pnlRules.Visible = tab == 3;
+        _pnlTools.Visible = tab == 4;
+        if (tab == 4) RefreshTopProcs();
         if (tab is 0 or 1) SyncEditorToCurrentFan();
         SyncAllControls();
     }
@@ -659,7 +751,7 @@ internal class MainForm : Form
     private void SetupTray()
     {
         var menu = new ContextMenuStrip();
-        menu.Items.Add("打开 X15 Control v5.0", null, (_, _) => ShowAndActivate());
+        menu.Items.Add("打开 X15 Control v6.0", null, (_, _) => ShowAndActivate());
         menu.Items.Add("显示/隐藏桌面悬浮窗", null, (_, _) => { if (_hud.Visible) _hud.Hide(); else _hud.Show(); SyncAllControls(); });
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("夜间极静（≤35% + 1.7G）", null, (_, _) => ApplySyncProfile(SyncProfile.NightSilent, manual: true));
@@ -671,7 +763,7 @@ internal class MainForm : Form
         menu.Items.Add("还原原厂（风扇 + 电源）", null, (_, _) => RestoreAllStock());
         menu.Items.Add("退出", null, (_, _) => ReallyExit());
 
-        _tray = new NotifyIcon { Icon = SystemIcons.Application, Text = "X15 Control v5.0", Visible = true, ContextMenuStrip = menu };
+        _tray = new NotifyIcon { Icon = SystemIcons.Application, Text = "X15 Control v6.0", Visible = true, ContextMenuStrip = menu };
         _tray.DoubleClick += (_, _) => ShowAndActivate();
     }
 
@@ -685,6 +777,26 @@ internal class MainForm : Form
         return _cfg.NightStartHour > _cfg.NightEndHour
             ? (h >= _cfg.NightStartHour || h < _cfg.NightEndHour)
             : (h >= _cfg.NightStartHour && h < _cfg.NightEndHour);
+    }
+
+    private void CheckPowerLineSwitch()
+    {
+        var (ac, pct) = SystemTools.GetPowerInfo();
+        if (ac == _lastAcPlugged) return;
+        _lastAcPlugged = ac;
+        if (!_cfg.BatteryAutoSave) return;
+        if (!ac)
+        {
+            Logger.Info($"检测到拔掉电源（当前电量 {pct}%），自动切至离电省电静音 (1400 MHz)");
+            PowerProfileManager.ApplyCustom(0, 1400);
+            CurveManager.ReplaceCurves(CurveManager.NightCpu(), CurveManager.NightGpu());
+            ApplyEditorCurve();
+        }
+        else
+        {
+            Logger.Info($"检测到接通交流电源（电量 {pct}%），自动恢复时段联动档位");
+            ApplyAutoSchedule(force: true);
+        }
     }
 
     private void CheckAppAutoSwitch()
@@ -730,6 +842,7 @@ internal class MainForm : Form
         _tabGpu.Selected = _rightTab == 1; _tabGpu.Invalidate();
         _tabGraph.Selected = _rightTab == 2; _tabGraph.Invalidate();
         _tabRules.Selected = _rightTab == 3; _tabRules.Invalidate();
+        _tabTools.Selected = _rightTab == 4; _tabTools.Invalidate();
 
         int m = _controller.TargetMode;
         _modeCustom.Selected = m == 6 && _turboFlushRemainSec <= 0; _modeCustom.Invalidate();
@@ -870,7 +983,11 @@ internal class MainForm : Form
             _btnTurbo.Invalidate();
             if (_turboFlushRemainSec == 0) { Logger.Info("强冷 60 秒结束，恢复自定义曲线"); ApplyEditorCurve(); }
         }
-        if (_tickCounter % 5 == 0) CheckAppAutoSwitch();
+        if (_tickCounter % 5 == 0)
+        {
+            CheckAppAutoSwitch();
+            CheckPowerLineSwitch();
+        }
         if (_tickCounter % 30 == 0)
         {
             if (_cfg.GuardFanConflict) SystemTools.KillConflictingFanTools();
@@ -882,7 +999,8 @@ internal class MainForm : Form
     private void RefreshUi()
     {
         var (ramPct, ramUsed, _) = SystemTools.GetRamInfo();
-        _lblRam.Text = $"RAM {ramPct}% ({ramUsed:0.0}G)";
+        var (acNow, batPct) = SystemTools.GetPowerInfo();
+        _lblRam.Text = $"{(acNow ? "AC" : "BAT")}{batPct}% · M{ramPct}%";
         _lblRam.ForeColor = ramPct >= 85 ? Theme.AccentAmb : Theme.TextSub;
 
         var st = _controller.State;
