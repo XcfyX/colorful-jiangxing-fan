@@ -137,6 +137,17 @@ internal static class CurveManager
         Points = new List<FanPoint> { new(45, 29), new(65, 30), new(78, 33), new(86, 40), new(93, 45), new(98, 50) }
     };
 
+    /// <summary>满血性能散热曲线：适配高负载编译/生图/游戏。</summary>
+    public static FanCurve PerfCpu() => new()
+    {
+        Points = new List<FanPoint> { new(45, 32), new(60, 40), new(70, 52), new(78, 66), new(85, 80), new(92, 92) }
+    };
+
+    public static FanCurve PerfGpu() => new()
+    {
+        Points = new List<FanPoint> { new(45, 32), new(60, 40), new(70, 55), new(78, 70), new(85, 85), new(92, 95) }
+    };
+
     public static FanCurve DefaultCpu() => new()
     {
         Points = new List<FanPoint> { new(50, 29), new(70, 30), new(75, 33), new(80, 38), new(85, 48), new(90, 62), new(95, 80) }
