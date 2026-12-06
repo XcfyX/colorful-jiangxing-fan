@@ -11,7 +11,7 @@ public class EcConfig
     public bool ApplyModeOnStart { get; set; } = true;
     public string ActiveProfile { get; set; } = "NightSilent";
     public int CpuBoostMode { get; set; } = 0;       // 0=关闭, 4=节能睿频, 2=激进睿频
-    public int CpuMaxFreqMhz { get; set; } = 2200;   // 0=不限频
+    public int CpuMaxFreqMhz { get; set; } = 1700;   // 0=不限频
     public bool SyncPowerWithFan { get; set; } = true;
 
     public static EcConfig Load(string path)
