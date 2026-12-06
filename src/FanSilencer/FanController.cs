@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Threading;
 
@@ -32,7 +32,7 @@ internal class FanController : IDisposable
     private int _ctlCpu = -1, _ctlGpu = -1;
     private int _pendCpu = int.MinValue, _pendGpu = int.MinValue;
     // 中位数预滤波缓冲：吸收 ±15°C 以内的单帧跳变（负载突刺 / EC 抖动）
-    private readonly int[] _medCpuBuf = new int[3], _medGpuBuf = new int[3];
+    private readonly int[] _medCpuBuf = new int[5], _medGpuBuf = new int[5];
     private int _medCpuN, _medGpuN;
     // DTS 结温（游戏加加口径，仅显示用）：控制始终以 EC（_ctlCpu）为准
     private int _dtsCpu = -1;
@@ -391,52 +391,7 @@ internal class FanController : IDisposable
                     }
                 }
 
-                if (State == ControllerState.Managed && TargetMode != 0 && TargetMode != 1)
-                {
-                    // 高温监护：滤波值与原始值须同时过热（双重确认），且读数在合理范围、已过预热期。
-                    // 刚开机时 EC 遥测可能整体失真（GPU 报 149°C 而实测 60°C），单靠滤波值会误拉全速。
-                    bool hot = _ctlCpu >= 0 && _ctlGpu >= 0 &&
-                               (_ctlCpu >= _cfg.HotCpuTemp || _ctlGpu >= _cfg.HotGpuTemp) &&
-                               ((InRange(_rawCpu) && _rawCpu >= _cfg.HotCpuTemp) ||
-                                (InRange(_rawGpu) && _rawGpu >= _cfg.HotGpuTemp));
-                    bool cool = _ctlCpu >= 0 && _ctlGpu >= 0 &&
-                                _ctlCpu <= _cfg.CoolCpuTemp && _ctlGpu <= _cfg.CoolGpuTemp;
-                    if (hot && !warmingUp)
-                    {
-                        if (++_hotStreak >= 3 && !_hotTriggered)
-                        {
-                            _hotTriggered = true;
-                            _coolStreak = 0;
-                            if (OemChannel.SetFanMode(1))
-                            {
-                                ActiveMode = 1;
-                                string msg = $"CPU {_ctlCpu}°C / GPU {_ctlGpu}°C 过热，已自动切到全速散热";
-                                Logger.Info(msg);
-                                LastAlert = msg;
-                                RaiseAlert(msg);
-                            }
-                        }
-                    }
-                    else _hotStreak = 0;
-
-                    if (_hotTriggered && cool)
-                    {
-                        // 回落确认从 10 秒收紧到 4 秒：退游戏后温度骤降时，全速不再拖十几秒
-                        if (++_coolStreak >= 4)
-                        {
-                            _hotTriggered = false;
-                            if (OemChannel.SetFanMode(TargetMode))
-                            {
-                                ActiveMode = TargetMode;
-                                if (TargetMode == 6)
-                                    CurveManager.RefreshWindows(_ctlCpu, _ctlGpu, force: true);
-                                Logger.Info($"温度回落至 CPU {_ctlCpu}°C / GPU {_ctlGpu}°C，已恢复 {ModeName(TargetMode)}");
-                                RaiseAlert($"温度回落，已恢复{ModeName(TargetMode)}模式");
-                            }
-                        }
-                    }
-                    else _coolStreak = 0;
-                }
+                // 已移除 97°C 软件全速强切保护（保留硬件底层 EC/TJMax 温控）
             }
             catch (Exception ex)
             {
