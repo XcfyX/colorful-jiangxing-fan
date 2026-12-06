@@ -346,10 +346,10 @@ internal class FanController : IDisposable
                         }
                     }
                     // 每 30 秒无条件重申一次（覆盖表格被改但模式未变的情况）
-                    if (_tickCount % 30 == 0)
+                    if (_tickCount % 10 == 0)
                     {
                         CurveManager.Apply(CurveManager.Cpu, CurveManager.Gpu, cpuT, gpuT);
-                        Logger.Info("定期重申静音曲线（保持对 Control Center 的覆盖）");
+                        Logger.Info($"实测遥测: CPU {_dtsCpu}°C(EC {_ctlCpu}°) 风扇 {Last.CpuDuty * 100 / 255}% ({OemTelemetry.DisplayRpm(Last.CpuRpmRaw)} RPM) | GPU {_ctlGpu}°C 风扇 {Last.Gpu1Duty * 100 / 255}% ({OemTelemetry.DisplayRpm(Last.Gpu1RpmRaw)} RPM)");
                     }
                     // 多点曲线：温度跨区间时把所在区间的两点窗口写进 EC 表（偏差 ≥3% 才写）；预热期不换挡
                     if (!warmingUp)
