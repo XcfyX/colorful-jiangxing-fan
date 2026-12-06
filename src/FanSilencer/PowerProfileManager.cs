@@ -149,8 +149,7 @@ internal static class PowerProfileManager
         if (!string.IsNullOrEmpty(_planGuid)) return _planGuid;
 
         string list = RunPowerCfg("/list");
-        foreach (string line in list.Split('
-'))
+        foreach (string line in list.Split('\n'))
         {
             if (line.Contains(PlanName, StringComparison.OrdinalIgnoreCase))
             {
@@ -168,7 +167,7 @@ internal static class PowerProfileManager
         if (dm.Success)
         {
             _planGuid = dm.Groups[1].Value;
-            RunPowerCfg($"/changename {_planGuid} "{PlanName}" "X15 风扇管家 v2.0 性能与风扇同步调度方案"");
+            RunPowerCfg($"/changename {_planGuid} \"{PlanName}\" \"X15 风扇管家 v2.0 性能与风扇同步调度方案\"");
             Logger.Info($"已创建专属电源方案: {PlanName} ({_planGuid})");
         }
         return _planGuid;
