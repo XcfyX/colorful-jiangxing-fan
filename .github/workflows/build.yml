@@ -23,15 +23,15 @@ jobs:
         shell: pwsh
         run: |
           dotnet publish src/FanSilencer/FanSilencer.csproj -c Release -r win-x64 --no-self-contained -o dist
-          Compress-Archive -Path dist\* -DestinationPath X15-FanSilencer-Nako-v2.1.zip -Force
+          Compress-Archive -Path dist\* -DestinationPath X15-FanSilencer-Nako-v3.0.zip -Force
 
-      - name: Publish Release v2.1.0-nako
+      - name: Publish Release v3.0.0-nako
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release delete v2.1.0-nako --yes 2>$null
-          git push origin :refs/tags/v2.1.0-nako 2>$null
-          gh release create v2.1.0-nako X15-FanSilencer-Nako-v2.1.zip `
-            --title "X15 Performance & Fan Silencer Nako Edition v2.1" `
-            --notes "v2.1 夜间超静音升级：夜间曲线压至 29%-33%（92°C 内 ≤33%）、夜间 CPU 限频降至 1700 MHz（功耗砍半）、防覆盖周期缩短至 10 秒、日志实时记录实测转速 RPM。"
+          gh release delete v3.0.0-nako --yes 2>$null
+          git push origin :refs/tags/v3.0.0-nako 2>$null
+          gh release create v3.0.0-nako X15-FanSilencer-Nako-v3.0.zip `
+            --title "X15 Control · Nako Edition v3.0 (UI Overhaul)" `
+            --notes "v3.0 UI 全面重构：原生 Win11 暗色标题栏 + 双栏精密仪表台布局 + 自定义圆角卡片/实时转速进度条 + 曲线画布实时温度十字准星与渐变面积填充。"
