@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -106,10 +106,10 @@ public class EcWindow
 internal static class CurveManager
 {
     private const int AppPage = 4;
-    private const int RefreshStepPct = 3;   // 目标占空比与当前窗口偏差 ≥3% 才刷写，避免频繁刷表
+    private const int RefreshStepPct = 4;   // 目标占空比与当前窗口偏差 ≥3% 才刷写，避免频繁刷表
 
-    public static FanCurve Cpu { get; private set; } = DefaultCpu();
-    public static FanCurve Gpu { get; private set; } = DefaultGpu();
+    public static FanCurve Cpu { get; private set; } = NightCpu();
+    public static FanCurve Gpu { get; private set; } = NightGpu();
 
     /// <summary>整体替换两风扇曲线（预置按钮用），并清空窗口缓存以便重刷。</summary>
     internal static void ReplaceCurves(FanCurve cpu, FanCurve gpu)
@@ -126,6 +126,17 @@ internal static class CurveManager
     /// 因此温度轴整体右移补偿——待机段（EC ≤70°，约等于游戏加加 60°）贴着固件
     /// 下限求安静，80° 以后保持散热力度，95° 以上仍由固件兜底拉满。
     /// </summary>
+    /// <summary>夜间静音曲线：全程封顶 <=50%，专为夜间宿舍防噪设计（EC 口径）。</summary>
+    public static FanCurve NightCpu() => new()
+    {
+        Points = new List<FanPoint> { new(50, 29), new(70, 30), new(78, 34), new(85, 40), new(92, 45), new(98, 50) }
+    };
+
+    public static FanCurve NightGpu() => new()
+    {
+        Points = new List<FanPoint> { new(45, 29), new(65, 30), new(78, 33), new(86, 40), new(93, 45), new(98, 50) }
+    };
+
     public static FanCurve DefaultCpu() => new()
     {
         Points = new List<FanPoint> { new(50, 29), new(70, 30), new(75, 33), new(80, 38), new(85, 48), new(90, 62), new(95, 80) }
