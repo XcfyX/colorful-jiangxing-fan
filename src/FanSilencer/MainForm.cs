@@ -626,7 +626,7 @@ internal class MainForm : Form
     {
         if (mode == 6) { ApplyEditorCurve(); return; }
         if (mode == 0) _controller.RestoreStock();
-        else _controller.ApplyMode(mode);
+        else _controller.SetMode(mode);
         SyncAllControls();
         RefreshUi();
     }
@@ -736,9 +736,8 @@ internal class MainForm : Form
         _reallyExit = true;
         _uiTimer.Stop();
         PowerProfileManager.RestoreOriginalPlan();
-        _controller.Stop();
-        SensorSource.Close();
-        _tray.Visible = false;
+        _controller.Dispose();
+                _tray.Visible = false;
         _tray.Dispose();
         Application.Exit();
     }
