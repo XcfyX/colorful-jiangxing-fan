@@ -129,12 +129,12 @@ internal static class CurveManager
     /// <summary>夜间静音曲线：全程封顶 <=50%，专为夜间宿舍防噪设计（EC 口径）。</summary>
     public static FanCurve NightCpu() => new()
     {
-        Points = new List<FanPoint> { new(50, 29), new(70, 30), new(78, 34), new(85, 40), new(92, 45), new(98, 50) }
+        Points = new List<FanPoint> { new(50, 29), new(75, 30), new(85, 31), new(92, 33), new(96, 36), new(99, 40) }
     };
 
     public static FanCurve NightGpu() => new()
     {
-        Points = new List<FanPoint> { new(45, 29), new(65, 30), new(78, 33), new(86, 40), new(93, 45), new(98, 50) }
+        Points = new List<FanPoint> { new(45, 29), new(70, 30), new(82, 31), new(90, 33), new(95, 36), new(99, 40) }
     };
 
     /// <summary>满血性能散热曲线：适配高负载编译/生图/游戏。</summary>
