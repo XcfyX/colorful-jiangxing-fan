@@ -1,8 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
+using System.Windows.Forms;
 
 namespace FanSilencer;
+
+internal record ProcMemItem(int Pid, string Name, int MemMb);
 
 internal static class SystemTools
 {
@@ -53,18 +59,25 @@ internal static class SystemTools
         return (0, 0, 0);
     }
 
-    /// <summary>温和回收各进程闲置工作集，不结束任何进程，安全释放内存。</summary>
+    public static (bool acPlugged, int batteryPct) GetPowerInfo()
+    {
+        try
+        {
+            var ps = SystemInformation.PowerStatus;
+            bool ac = ps.PowerLineStatus != PowerLineStatus.Offline;
+            int pct = (int)Math.Round(Math.Clamp(ps.BatteryLifePercent, 0f, 1f) * 100);
+            return (ac, pct);
+        }
+        catch { return (true, 100); }
+    }
+
     public static int TrimMemoryMb()
     {
         var (_, beforeUsed, _) = GetRamInfo();
         int trimmed = 0;
         foreach (var p in Process.GetProcesses())
         {
-            try
-            {
-                if (p.Id <= 4) continue;
-                if (EmptyWorkingSet(p.Handle)) trimmed++;
-            }
+            try { if (p.Id > 4 && EmptyWorkingSet(p.Handle)) trimmed++; }
             catch { }
             finally { p.Dispose(); }
         }
@@ -74,17 +87,85 @@ internal static class SystemTools
         return freedMb;
     }
 
-    /// <summary>终止抢占 EC 风控的 Control Center 后台进程 FanSpeedSetting。</summary>
+    public static (int freedMb, int deletedFiles) CleanTempCaches()
+    {
+        long bytes = 0;
+        int count = 0;
+        DateTime cutoff = DateTime.Now.AddMinutes(-15);
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string[] dirs =
+        {
+            Path.GetTempPath(),
+            Path.Combine(local, "uv", "cache"),
+            Path.Combine(local, "npm-cache"),
+            Path.Combine(local, "pip", "cache"),
+            Path.Combine(local, "CrashDumps"),
+            @"C:\ProgramData\Microsoft\Windows\WER\ReportArchive"
+        };
+
+        foreach (string dir in dirs)
+        {
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
+            bool checkAge = string.Equals(dir.TrimEnd('\\'), Path.GetTempPath().TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+            try
+            {
+                foreach (string file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                {
+                    try
+                    {
+                        var fi = new FileInfo(file);
+                        if (checkAge && fi.LastWriteTime > cutoff) continue;
+                        long len = fi.Length;
+                        fi.Delete();
+                        bytes += len;
+                        count++;
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+        int mb = (int)Math.Round(bytes / (1024.0 * 1024.0));
+        Logger.Info($"一键缓存清理完成：删除 {count} 个文件，释放约 {mb} MB");
+        return (mb, count);
+    }
+
+    public static List<ProcMemItem> GetTopMemoryProcesses(int top = 6)
+    {
+        var list = new List<ProcMemItem>();
+        foreach (var p in Process.GetProcesses())
+        {
+            try
+            {
+                if (p.Id <= 4) continue;
+                int mb = (int)(p.WorkingSet64 / (1024 * 1024));
+                if (mb >= 80) list.Add(new ProcMemItem(p.Id, p.ProcessName, mb));
+            }
+            catch { }
+            finally { p.Dispose(); }
+        }
+        return list.OrderByDescending(x => x.MemMb).Take(top).ToList();
+    }
+
+    public static bool KillProcessById(int pid)
+    {
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            string name = p.ProcessName;
+            p.Kill(true);
+            Logger.Info($"已手动结束进程: {name} (PID {pid})");
+            return true;
+        }
+        catch { return false; }
+    }
+
     public static int KillConflictingFanTools()
     {
         int killed = 0;
         foreach (var p in Process.GetProcessesByName("FanSpeedSetting"))
         {
-            try
-            {
-                p.Kill(true);
-                killed++;
-            }
+            try { p.Kill(true); killed++; }
             catch { }
             finally { p.Dispose(); }
         }
