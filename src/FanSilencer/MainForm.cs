@@ -398,10 +398,8 @@ internal class MainForm : Form
 
         _lblHint.SetBounds(20, 616, 480, 74);
         _lblHint.ForeColor = Color.Gray;
-        _lblHint.Text = "三档联动一键同步调节 Windows CPU 限频/睿频策略 与 EC 多点风扇曲线；
-" +
-                        "已移除 97° 软件强切全速（5 帧中位数防抖，硬件 EC/TJMax 底层保护仍在）；
-" +
+        _lblHint.Text = "三档联动一键同步调节 Windows CPU 限频/睿频策略 与 EC 多点风扇曲线；\r\n" +
+                        "已移除 97° 软件强切全速（5 帧中位数防抖，硬件 EC/TJMax 底层保护仍在）；\r\n" +
                         "请勿与 CC3.0 同时调风扇。主显示为 DTS 结温，括号 EC 为风扇实际依据。";
 
         Controls.AddRange(new Control[]
