@@ -37,7 +37,7 @@ internal static class PowerProfileManager
 
     public static SyncProfile CurrentProfile { get; private set; } = SyncProfile.NightSilent;
     public static int CurrentBoostMode { get; private set; } = 0;
-    public static int CurrentMaxFreqMhz { get; private set; } = 2200;
+    public static int CurrentMaxFreqMhz { get; private set; } = 1700;
 
     public static string CurrentSummary
     {
@@ -100,7 +100,7 @@ internal static class PowerProfileManager
     {
         return profile switch
         {
-            SyncProfile.NightSilent => ApplySettings(SyncProfile.NightSilent, boostMode: 0, maxFreqMhz: 2200, maxPct: 90, coolingPolicy: 0, epp: 80),
+            SyncProfile.NightSilent => ApplySettings(SyncProfile.NightSilent, boostMode: 0, maxFreqMhz: 1700, maxPct: 75, coolingPolicy: 0, epp: 90),
             SyncProfile.DayBalanced => ApplySettings(SyncProfile.DayBalanced, boostMode: 4, maxFreqMhz: 0, maxPct: 100, coolingPolicy: 1, epp: 45),
             SyncProfile.Performance => ApplySettings(SyncProfile.Performance, boostMode: 2, maxFreqMhz: 0, maxPct: 100, coolingPolicy: 1, epp: 10),
             _ => ApplySettings(SyncProfile.Custom, CurrentBoostMode, CurrentMaxFreqMhz, CurrentMaxFreqMhz > 0 && CurrentMaxFreqMhz <= 2500 ? 95 : 100, CurrentBoostMode == 0 ? 0 : 1, CurrentBoostMode == 0 ? 70 : 40)
