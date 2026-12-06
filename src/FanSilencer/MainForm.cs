@@ -608,19 +608,6 @@ internal class MainForm : Form
             OemChannel.Reset();   // 唤醒后驱动句柄失效，重置防止遥测冻结
             Logger.Info("系统从睡眠唤醒，OEM 通道已重置");
         }
-        base.WndProc(ref m);
-    }
-
-    protected override void WndProc(ref Message m)
-    {
-        const int WM_POWERBROADCAST = 0x0218;
-        const int PBT_APMRESUMESUSPEND = 0x07;      // 睡眠唤醒
-        const int PBT_APMRESUMEAUTOMATIC = 0x12;    // 自动唤醒
-        if (m.Msg == WM_POWERBROADCAST && (m.WParam.ToInt64() is PBT_APMRESUMESUSPEND or PBT_APMRESUMEAUTOMATIC))
-        {
-            OemChannel.Reset();   // 唤醒后驱动句柄失效，重置防止遥测冻结
-            Logger.Info("系统从睡眠唤醒，OEM 通道已重置");
-        }
         const int WM_QUERYENDSESSION = 0x0011;      // 系统即将关机/注销：记录现场，便于事后排查"不明关机"
         if (m.Msg == WM_QUERYENDSESSION)
         {
