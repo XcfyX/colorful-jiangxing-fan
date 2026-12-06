@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -8,18 +10,19 @@ namespace FanSilencer;
 
 internal static class Theme
 {
-    public static readonly Color BgWindow   = Color.FromArgb(17, 18, 20);      // #111214
-    public static readonly Color BgCard     = Color.FromArgb(24, 26, 31);      // #181A1F
-    public static readonly Color BgCardHov  = Color.FromArgb(30, 33, 40);      // #1E2128
-    public static readonly Color BgInput    = Color.FromArgb(20, 22, 27);      // #14161B
-    public static readonly Color Border     = Color.FromArgb(40, 44, 54);      // #282C36
-    public static readonly Color TextMain   = Color.FromArgb(237, 240, 245);   // #EDF0F5
-    public static readonly Color TextSub    = Color.FromArgb(138, 147, 162);   // #8A93A2
-    public static readonly Color TextMuted  = Color.FromArgb(94, 102, 116);    // #5E6674
-    public static readonly Color AccentBlue = Color.FromArgb(59, 130, 246);    // #3B82F6
-    public static readonly Color AccentFill = Color.FromArgb(24, 42, 68);      // #182A44
-    public static readonly Color AccentGrn  = Color.FromArgb(34, 197, 94);     // #22C55E
-    public static readonly Color AccentAmb  = Color.FromArgb(245, 158, 11);    // #F59E0B
+    public static readonly Color BgWindow   = Color.FromArgb(17, 18, 20);
+    public static readonly Color BgCard     = Color.FromArgb(24, 26, 31);
+    public static readonly Color BgCardHov  = Color.FromArgb(30, 33, 40);
+    public static readonly Color BgInput    = Color.FromArgb(20, 22, 27);
+    public static readonly Color Border     = Color.FromArgb(40, 44, 54);
+    public static readonly Color TextMain   = Color.FromArgb(237, 240, 245);
+    public static readonly Color TextSub    = Color.FromArgb(138, 147, 162);
+    public static readonly Color TextMuted  = Color.FromArgb(94, 102, 116);
+    public static readonly Color AccentBlue = Color.FromArgb(59, 130, 246);
+    public static readonly Color AccentFill = Color.FromArgb(24, 42, 68);
+    public static readonly Color AccentGrn  = Color.FromArgb(34, 197, 94);
+    public static readonly Color AccentAmb  = Color.FromArgb(245, 158, 11);
+    public static readonly Color AccentCyan = Color.FromArgb(6, 182, 212);
 
     public static readonly Font FontHeader  = new("Microsoft YaHei UI", 11F, FontStyle.Bold);
     public static readonly Font FontMetric  = new("Segoe UI", 22F, FontStyle.Bold);
@@ -174,6 +177,7 @@ internal class FlatPillButton : Control
     public string Label { get; set; } = "";
     public bool Primary { get; set; }
     public bool Selected { get; set; }
+    public Color? CustomAccent { get; set; }
     private bool _hover;
 
     public FlatPillButton()
@@ -195,17 +199,18 @@ internal class FlatPillButton : Control
         var rect = new Rectangle(0, 0, Width - 1, Height - 1);
         using var path = Theme.RoundedRect(rect, 7);
 
+        Color accent = CustomAccent ?? Theme.AccentBlue;
         Color fill, border, fg;
         if (Primary)
         {
-            fill = _hover ? Color.FromArgb(72, 142, 250) : Theme.AccentBlue;
+            fill = _hover ? ControlPaint.Light(accent, 0.12F) : accent;
             border = fill;
             fg = Color.White;
         }
         else if (Selected)
         {
-            fill = Theme.AccentFill;
-            border = Theme.AccentBlue;
+            fill = Color.FromArgb(35, accent.R, accent.G, accent.B);
+            border = accent;
             fg = Theme.TextMain;
         }
         else
@@ -223,5 +228,91 @@ internal class FlatPillButton : Control
         using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         using var fgBrush = new SolidBrush(fg);
         g.DrawString(Label, Primary || Selected ? Theme.FontTitle : Theme.FontBody, fgBrush, rect, sf);
+    }
+}
+
+/// <summary>60 秒实时温度与风扇转速滚动趋势图。</summary>
+internal class TelemetryGraph : Control
+{
+    private const int Capacity = 60;
+    private readonly List<int> _cpuTemp = new();
+    private readonly List<int> _gpuTemp = new();
+    private readonly List<int> _cpuDuty = new();
+
+    public TelemetryGraph()
+    {
+        DoubleBuffered = true;
+        SetStyle(ControlStyles.ResizeRedraw | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+    }
+
+    public void Push(int cpuT, int gpuT, int dutyPct)
+    {
+        _cpuTemp.Add(Math.Clamp(cpuT, 0, 105));
+        _gpuTemp.Add(Math.Clamp(gpuT, 0, 105));
+        _cpuDuty.Add(Math.Clamp(dutyPct, 0, 100));
+        if (_cpuTemp.Count > Capacity) { _cpuTemp.RemoveAt(0); _gpuTemp.RemoveAt(0); _cpuDuty.RemoveAt(0); }
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
+        var outer = new Rectangle(0, 0, Width - 1, Height - 1);
+        using var bgPath = Theme.RoundedRect(outer, 10);
+        using var bgBrush = new SolidBrush(Theme.BgInput);
+        using var borderPen = new Pen(Theme.Border, 1F);
+        g.FillPath(bgBrush, bgPath);
+        g.DrawPath(borderPen, bgPath);
+
+        int padL = 42, padR = 18, padT = 36, padB = 28;
+        int plotW = Width - padL - padR;
+        int plotH = Height - padT - padB;
+
+        // Legend & stats bar at top
+        using var bBlue = new SolidBrush(Theme.AccentBlue);
+        using var bGrn = new SolidBrush(Theme.AccentGrn);
+        using var bAmb = new SolidBrush(Theme.AccentAmb);
+        using var bSub = new SolidBrush(Theme.TextSub);
+        using var bMuted = new SolidBrush(Theme.TextMuted);
+
+        g.FillEllipse(bBlue, 16, 13, 8, 8);
+        g.DrawString(_cpuTemp.Count > 0 ? $"CPU {_cpuTemp[^1]}° (峰{_cpuTemp.Max()}°)" : "CPU --°", Theme.FontSmall, bSub, 28, 10);
+        g.FillEllipse(bGrn, 152, 13, 8, 8);
+        g.DrawString(_gpuTemp.Count > 0 ? $"GPU {_gpuTemp[^1]}° (峰{_gpuTemp.Max()}°)" : "GPU --°", Theme.FontSmall, bSub, 164, 10);
+        g.FillEllipse(bAmb, 290, 13, 8, 8);
+        g.DrawString(_cpuDuty.Count > 0 ? $"风扇 {_cpuDuty[^1]}% (均{(int)_cpuDuty.Average()}%)" : "风扇 --%", Theme.FontSmall, bSub, 302, 10);
+
+        using var gridPen = new Pen(Color.FromArgb(32, 36, 44), 1F) { DashStyle = DashStyle.Dot };
+        for (int v = 0; v <= 100; v += 20)
+        {
+            int y = padT + (100 - v) * plotH / 100;
+            g.DrawLine(gridPen, padL, y, Width - padR, y);
+            g.DrawString(v.ToString(), Theme.FontSmall, bMuted, 10, y - 7);
+        }
+        g.DrawString("60s 前", Theme.FontSmall, bMuted, padL, Height - padB + 6);
+        g.DrawString("现在", Theme.FontSmall, bMuted, Width - padR - 28, Height - padB + 6);
+
+        if (_cpuTemp.Count < 2) return;
+
+        void DrawSeries(List<int> data, Color color, bool dashed)
+        {
+            var pts = new Point[data.Count];
+            for (int i = 0; i < data.Count; i++)
+            {
+                int x = padL + i * plotW / (Capacity - 1);
+                int y = padT + (100 - Math.Clamp(data[i], 0, 100)) * plotH / 100;
+                pts[i] = new Point(x, y);
+            }
+            using var pen = new Pen(color, dashed ? 1.8F : 2.2F);
+            if (dashed) pen.DashStyle = DashStyle.Dash;
+            g.DrawLines(pen, pts);
+        }
+
+        DrawSeries(_cpuDuty, Theme.AccentAmb, dashed: true);
+        DrawSeries(_gpuTemp, Theme.AccentGrn, dashed: false);
+        DrawSeries(_cpuTemp, Theme.AccentBlue, dashed: false);
     }
 }
