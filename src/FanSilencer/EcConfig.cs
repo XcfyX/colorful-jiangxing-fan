@@ -22,6 +22,7 @@ public class EcConfig
     public bool ShowMiniHud { get; set; } = true;
     public bool AppAutoSwitchEnabled { get; set; } = true;
     public bool NightSilentLock { get; set; } = true;
+    public bool BatteryAutoSave { get; set; } = true;
     public int LocalApiPort { get; set; } = 18737;
     public List<string> PerformanceApps { get; set; } = new() { "blender", "Overwatch", "HogwartsLegacy", "Adobe Premiere Pro" };
 
