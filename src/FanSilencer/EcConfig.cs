@@ -7,8 +7,12 @@ namespace FanSilencer;
 public class EcConfig
 {
     public int TelemetryPollMs { get; set; } = 1000;
-    public int DefaultMode { get; set; } = 6;    // 启动后自动应用的模式：6=自定义曲线（覆盖 CC3.0）
+    public int DefaultMode { get; set; } = 6;
     public bool ApplyModeOnStart { get; set; } = true;
+    public string ActiveProfile { get; set; } = "NightSilent";
+    public int CpuBoostMode { get; set; } = 0;       // 0=关闭, 4=节能睿频, 2=激进睿频
+    public int CpuMaxFreqMhz { get; set; } = 2200;   // 0=不限频
+    public bool SyncPowerWithFan { get; set; } = true;
 
     public static EcConfig Load(string path)
     {
