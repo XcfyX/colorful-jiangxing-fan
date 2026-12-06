@@ -10,9 +10,14 @@ public class EcConfig
     public int DefaultMode { get; set; } = 6;
     public bool ApplyModeOnStart { get; set; } = true;
     public string ActiveProfile { get; set; } = "NightSilent";
-    public int CpuBoostMode { get; set; } = 0;       // 0=关闭, 4=节能睿频, 2=激进睿频
-    public int CpuMaxFreqMhz { get; set; } = 1700;   // 0=不限频
+    public int CpuBoostMode { get; set; } = 0;
+    public int CpuMaxFreqMhz { get; set; } = 1700;
     public bool SyncPowerWithFan { get; set; } = true;
+    public bool AutoScheduleEnabled { get; set; } = true;
+    public int NightStartHour { get; set; } = 23;
+    public int NightEndHour { get; set; } = 7;
+    public bool GuardFanConflict { get; set; } = true;
+    public bool EnableHotkeys { get; set; } = true;
 
     public static EcConfig Load(string path)
     {
