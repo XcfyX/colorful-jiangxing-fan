@@ -1,6 +1,10 @@
 {
-  // X15 风扇管家 · Nako Edition v1.0 配置（已移除 97°C 软件全速强切）
+  // X15 性能与风扇管家 · Nako Edition v2.0 配置
   "telemetryPollMs": 1000,
   "defaultMode": 6,
-  "applyModeOnStart": true
+  "applyModeOnStart": true,
+  "activeProfile": "NightSilent",
+  "cpuBoostMode": 0,
+  "cpuMaxFreqMhz": 2200,
+  "syncPowerWithFan": true
 }
