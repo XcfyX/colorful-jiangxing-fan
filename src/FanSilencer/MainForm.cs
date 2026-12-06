@@ -247,7 +247,7 @@ internal class MainForm : Form
     {
         string appDir = AppContext.BaseDirectory;
         Logger.Init(Path.Combine(appDir, "logs"));   // 日志跟着 exe 走，便携场景不写到上级目录
-        Logger.Info("===== X15 性能与风扇管家 · Nako Edition v2.0 启动 =====");
+        Logger.Info("===== X15 性能与风扇管家 · Nako Edition v2.1 启动 =====");
         SensorSource.Init();   // 软件传感器（CPU/GPU 温度与游戏加加同源），失败自动回退 EC
 
         _cfg = EcConfig.Load(Path.Combine(appDir, "config.json"));
@@ -308,7 +308,7 @@ internal class MainForm : Form
 
     private void SetupUi()
     {
-        Text = "X15 性能与风扇管家 · Nako Edition v2.0";
+        Text = "X15 性能与风扇管家 · Nako Edition v2.1";
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -329,7 +329,7 @@ internal class MainForm : Form
         // 性能 + 风扇 一键联动区
         var gbSync = new GroupBox { Text = "性能 + 风扇 一键联动调度", Bounds = new Rectangle(20, 132, 480, 104) };
         _btnNight.SetBounds(12, 22, 146, 32);
-        _btnNight.Text = "夜间极静 (≤50% / 2.2G)";
+        _btnNight.Text = "夜间极静 (≤35% / 1.7G)";
         _btnNight.Click += (_, _) => ApplySyncProfile(SyncProfile.NightSilent);
 
         _btnBalanced.SetBounds(166, 22, 146, 32);
@@ -343,7 +343,7 @@ internal class MainForm : Form
         var lblFreq = new Label { Bounds = new Rectangle(12, 66, 68, 22), Text = "CPU限频:" };
         _cmbFreq.SetBounds(80, 62, 102, 24);
         _cmbFreq.DropDownStyle = ComboBoxStyle.DropDownList;
-        _cmbFreq.Items.AddRange(new object[] { "不限频", "3800 MHz", "3200 MHz", "2800 MHz", "2500 MHz", "2200 MHz", "1800 MHz" });
+        _cmbFreq.Items.AddRange(new object[] { "不限频", "3500 MHz", "2800 MHz", "2200 MHz", "1700 MHz", "1400 MHz" });
 
         var lblBoost = new Label { Bounds = new Rectangle(192, 66, 42, 22), Text = "睿频:" };
         _cmbBoost.SetBounds(234, 62, 106, 24);
@@ -417,7 +417,7 @@ internal class MainForm : Form
         var menu = new ContextMenuStrip();
         menu.Items.Add("打开主窗口", null, (_, _) => ShowAndActivate());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("夜间极静（≤50% + 限频 2.2G）", null, (_, _) => ApplySyncProfile(SyncProfile.NightSilent));
+        menu.Items.Add("夜间极静（≤35% + 限频 1.7G）", null, (_, _) => ApplySyncProfile(SyncProfile.NightSilent));
         menu.Items.Add("日间均衡（节能睿频 + 均衡曲线）", null, (_, _) => ApplySyncProfile(SyncProfile.DayBalanced));
         menu.Items.Add("满血性能（激进睿频 + 强冷曲线）", null, (_, _) => ApplySyncProfile(SyncProfile.Performance));
         menu.Items.Add(new ToolStripSeparator());
@@ -427,7 +427,7 @@ internal class MainForm : Form
         _tray = new NotifyIcon
         {
             Icon = SystemIcons.Application,
-            Text = "X15 性能与风扇管家 v2.0",
+            Text = "X15 性能与风扇管家 v2.1",
             Visible = true,
             ContextMenuStrip = menu
         };
@@ -449,13 +449,12 @@ internal class MainForm : Form
         _cmbFreq.SelectedIndex = f switch
         {
             0 => 0,
-            3800 => 1,
-            3200 => 2,
-            2800 => 3,
-            2500 => 4,
-            2200 => 5,
-            1800 => 6,
-            _ => 5
+            3500 => 1,
+            2800 => 2,
+            2200 => 3,
+            1700 => 4,
+            1400 => 5,
+            _ => 4
         };
         _cmbBoost.SelectedIndex = PowerProfileManager.CurrentBoostMode switch
         {
@@ -504,13 +503,12 @@ internal class MainForm : Form
         int freq = _cmbFreq.SelectedIndex switch
         {
             0 => 0,
-            1 => 3800,
-            2 => 3200,
-            3 => 2800,
-            4 => 2500,
-            5 => 2200,
-            6 => 1800,
-            _ => 2200
+            1 => 3500,
+            2 => 2800,
+            3 => 2200,
+            4 => 1700,
+            5 => 1400,
+            _ => 1700
         };
         int boost = _cmbBoost.SelectedIndex switch
         {
