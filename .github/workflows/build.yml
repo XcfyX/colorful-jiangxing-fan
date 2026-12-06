@@ -23,15 +23,15 @@ jobs:
         shell: pwsh
         run: |
           dotnet publish src/FanSilencer/FanSilencer.csproj -c Release -r win-x64 --no-self-contained -o dist
-          Compress-Archive -Path dist\* -DestinationPath X15-FanSilencer-Nako-v3.0.zip -Force
+          Compress-Archive -Path dist\* -DestinationPath X15-FanSilencer-Nako-v4.0.zip -Force
 
-      - name: Publish Release v3.0.0-nako
+      - name: Publish Release v4.0.0-nako
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release delete v3.0.0-nako --yes 2>$null
-          git push origin :refs/tags/v3.0.0-nako 2>$null
-          gh release create v3.0.0-nako X15-FanSilencer-Nako-v3.0.zip `
-            --title "X15 Control · Nako Edition v3.0 (UI Overhaul)" `
-            --notes "v3.0 UI 全面重构：原生 Win11 暗色标题栏 + 双栏精密仪表台布局 + 自定义圆角卡片/实时转速进度条 + 曲线画布实时温度十字准星与渐变面积填充。"
+          gh release delete v4.0.0-nako --yes 2>$null
+          git push origin :refs/tags/v4.0.0-nako 2>$null
+          gh release create v4.0.0-nako X15-FanSilencer-Nako-v4.0.zip `
+            --title "X15 Control · Nako Edition v4.0 (Full Suite)" `
+            --notes "v4.0 全功能套件：昼夜自动调度（23:00-07:00）、60秒实时温控与转速趋势图、全局快捷键（Ctrl+Alt+1/2/3/0）、一键强冷60秒排热、冲突进程守卫与一键内存瘦身。"
