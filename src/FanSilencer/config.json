@@ -1,5 +1,5 @@
 {
-  // X15 Control · Nako Edition v4.0 配置
+  // X15 Control · Nako Edition v5.0 配置
   "telemetryPollMs": 1000,
   "defaultMode": 6,
   "applyModeOnStart": true,
@@ -11,5 +11,10 @@
   "nightStartHour": 23,
   "nightEndHour": 7,
   "guardFanConflict": true,
-  "enableHotkeys": true
+  "enableHotkeys": true,
+  "showMiniHud": true,
+  "appAutoSwitchEnabled": true,
+  "nightSilentLock": true,
+  "localApiPort": 18737,
+  "performanceApps": ["blender", "Overwatch", "HogwartsLegacy", "Adobe Premiere Pro"]
 }
