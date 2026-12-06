@@ -24,7 +24,6 @@ internal class FanController : IDisposable
     private readonly object _sync = new();
     private Thread _loop;
     private volatile bool _running;
-    private int _hotStreak, _coolStreak;
     private bool _hotTriggered;
     private int _tickCount;
 
