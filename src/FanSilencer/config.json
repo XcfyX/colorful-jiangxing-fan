@@ -1,10 +1,10 @@
 {
-  // X15 性能与风扇管家 · Nako Edition v2.0 配置
+  // X15 性能与风扇管家 · Nako Edition v2.1 配置
   "telemetryPollMs": 1000,
   "defaultMode": 6,
   "applyModeOnStart": true,
   "activeProfile": "NightSilent",
   "cpuBoostMode": 0,
-  "cpuMaxFreqMhz": 2200,
+  "cpuMaxFreqMhz": 1700,
   "syncPowerWithFan": true
 }
