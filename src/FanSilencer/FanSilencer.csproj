@@ -9,7 +9,7 @@
     <RootNamespace>FanSilencer</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>disable</Nullable>
-    <Version>2.0.0</Version>
+    <Version>2.1.0</Version>
     <Product>X15 Performance and Fan Silencer Nako Edition</Product>
     <AssemblyTitle>FanSilencer</AssemblyTitle>
     <Description>Colorful X15 AT fan control via OEM InsydeDCHU channel</Description>
