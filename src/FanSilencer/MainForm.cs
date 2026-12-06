@@ -1,31 +1,31 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
-using System.Runtime.InteropServices;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace FanSilencer;
 
-/// <summary>
-/// 可拖动多点风扇曲线编辑器：横轴 35-100°C，纵轴 0-100%。
-/// 两端（固件起点 40°C/28%、100°C/100%）固定，中间节点可拖动、双击空白加点、右键删点，
-/// 拖动中实时保持温度/占空比单调递增。
-/// </summary>
 internal class CurveEditor : Control
 {
     private List<FanPoint> _pts = new();
     public event Action Changed;
-    public event Action EditSettled;   // 拖动松手/加点/删点后触发：用于自动持久化
+    public event Action EditSettled;
+
+    public Color CurveColor { get; set; } = Theme.AccentBlue;
+    public int LiveTemp { get; set; } = -1;
+    public int LiveDuty { get; set; } = -1;
 
     private int _drag = -1, _hover = -1;
-    private const int PadL = 36, PadR = 14, PadT = 12, PadB = 24;
+    private const int PadL = 42, PadR = 18, PadT = 18, PadB = 28;
 
     public CurveEditor()
     {
         DoubleBuffered = true;
-        SetStyle(ControlStyles.ResizeRedraw, true);
+        SetStyle(ControlStyles.ResizeRedraw | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
     }
 
     public void Load(FanCurve c)
@@ -36,7 +36,7 @@ internal class CurveEditor : Control
 
     public void SaveTo(FanCurve c)
     {
-        if (_pts.Count >= 2)                       // 空编辑器不得清空现有曲线
+        if (_pts.Count >= 2)
             c.Points = _pts.Select(p => p.Clone()).ToList();
     }
 
@@ -73,54 +73,97 @@ internal class CurveEditor : Control
         {
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Color.FromArgb(24, 24, 24));
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-            // 网格
-            using var gridPen = new Pen(Color.FromArgb(55, 55, 55), 1);
-            using var font = new Font("Microsoft YaHei UI", 7.5F);
-            using var dimBrush = new SolidBrush(Color.FromArgb(150, 150, 150));
+            var outer = new Rectangle(0, 0, Width - 1, Height - 1);
+            using var bgPath = Theme.RoundedRect(outer, 10);
+            using var bgBrush = new SolidBrush(Theme.BgInput);
+            using var borderPen = new Pen(Theme.Border, 1F);
+            g.FillPath(bgBrush, bgPath);
+            g.DrawPath(borderPen, bgPath);
+
+            using var gridPen = new Pen(Color.FromArgb(32, 36, 44), 1F) { DashStyle = DashStyle.Dot };
+            using var dimBrush = new SolidBrush(Theme.TextMuted);
             for (int p = 0; p <= 100; p += 20)
             {
                 int y = PctToY(p);
                 g.DrawLine(gridPen, PadL, y, Width - PadR, y);
-                g.DrawString(p + "%", font, dimBrush, 2, y - 7);
+                g.DrawString(p + "%", Theme.FontSmall, dimBrush, 6, y - 7);
             }
-            for (int t = 40; t <= 100; t += 15)
+            for (int t = 40; t <= 100; t += 10)
             {
                 int x = TempToX(t);
                 g.DrawLine(gridPen, x, PadT, x, Height - PadB);
-                // 最后一个刻度左移，避免贴边被裁
-                g.DrawString(t + "°", font, dimBrush, x - (t >= 100 ? 24 : 10), Height - PadB + 4);
+                g.DrawString(t + "°", Theme.FontSmall, dimBrush, x - (t >= 100 ? 18 : 10), Height - PadB + 6);
             }
 
-            // 曲线（多点分段线性，含固件两端）
+            int y50 = PctToY(50);
+            using var refPen = new Pen(Color.FromArgb(55, 59, 130, 246), 1F) { DashStyle = DashStyle.Dash };
+            g.DrawLine(refPen, PadL, y50, Width - PadR, y50);
+
             var nodes = Nodes();
             var pts = nodes.Select(p => new Point(TempToX(p.T), PctToY(p.D))).ToArray();
-            using var curvePen = new Pen(Color.FromArgb(230, 200, 40), 2.4F);
+
+            var poly = new List<Point>(pts.Length + 2) { new(pts[0].X, PctToY(0)) };
+            poly.AddRange(pts);
+            poly.Add(new Point(pts[^1].X, PctToY(0)));
+            using var fillBrush = new SolidBrush(Color.FromArgb(26, CurveColor.R, CurveColor.G, CurveColor.B));
+            g.FillPolygon(fillBrush, poly.ToArray());
+
+            using var curvePen = new Pen(CurveColor, 2.4F);
             g.DrawLines(curvePen, pts);
 
-            // 点：两端固定（灰），中间可拖（黄）
-            // 注意：Pens.Xxx 是全局共享画笔，绝不能 using/Dispose
-            using var fixedBrush = new SolidBrush(Color.Gainsboro);
-            using var dragBrush = new SolidBrush(Color.Gold);
-            var pen = Pens.DimGray;
-            g.DrawEllipse(pen, pts[0].X - 5, pts[0].Y - 5, 10, 10); g.FillEllipse(fixedBrush, pts[0].X - 3, pts[0].Y - 3, 6, 6);
-            for (int i = 1; i < pts.Length - 1; i++)
-                g.FillEllipse(dragBrush, pts[i].X - 7, pts[i].Y - 7, 14, 14);
-            g.DrawEllipse(pen, pts[^1].X - 5, pts[^1].Y - 5, 10, 10); g.FillEllipse(fixedBrush, pts[^1].X - 3, pts[^1].Y - 3, 6, 6);
+            if (LiveTemp >= 35 && LiveTemp <= 100)
+            {
+                int lx = TempToX(LiveTemp);
+                int ly = PctToY(LiveDuty >= 0 ? Math.Clamp(LiveDuty, 0, 100) : new FanCurve { Points = _pts }.DutyAt(LiveTemp));
+                using var livePen = new Pen(Color.FromArgb(90, Theme.AccentAmb.R, Theme.AccentAmb.G, Theme.AccentAmb.B), 1F) { DashStyle = DashStyle.Dash };
+                g.DrawLine(livePen, lx, PadT, lx, Height - PadB);
+                g.DrawLine(livePen, PadL, ly, Width - PadR, ly);
+                using var halo = new SolidBrush(Color.FromArgb(55, Theme.AccentAmb));
+                using var core = new SolidBrush(Theme.AccentAmb);
+                g.FillEllipse(halo, lx - 9, ly - 9, 18, 18);
+                g.FillEllipse(core, lx - 4, ly - 4, 8, 8);
+            }
 
-            // 数值提示：只标注悬停/拖动中的点，避免多点时文字重叠
+            using var fixedBrush = new SolidBrush(Theme.TextMuted);
+            using var handleFill = new SolidBrush(Theme.BgInput);
+            using var handlePen = new Pen(CurveColor, 2.2F);
+            using var hoverFill = new SolidBrush(CurveColor);
+
+            g.FillEllipse(fixedBrush, pts[0].X - 3, pts[0].Y - 3, 6, 6);
+            g.FillEllipse(fixedBrush, pts[^1].X - 3, pts[^1].Y - 3, 6, 6);
+
+            for (int i = 1; i < pts.Length - 1; i++)
+            {
+                bool active = (i - 1 == _drag || i - 1 == _hover);
+                int r = active ? 7 : 5;
+                g.FillEllipse(active ? hoverFill : handleFill, pts[i].X - r, pts[i].Y - r, r * 2, r * 2);
+                g.DrawEllipse(handlePen, pts[i].X - r, pts[i].Y - r, r * 2, r * 2);
+            }
+
             int tipIdx = _drag >= 0 ? _drag + 1 : (_hover >= 0 ? _hover + 1 : -1);
             if (tipIdx >= 0 && tipIdx < nodes.Count)
             {
                 var np = nodes[tipIdx];
-                using var tip = new SolidBrush(Color.Gold);
-                g.DrawString($"{np.T}°C {np.D}%", font, tip, pts[tipIdx].X - 20, pts[tipIdx].Y + 10);
+                string txt = $"{np.T}°C · {np.D}%";
+                var sz = g.MeasureString(txt, Theme.FontSmall);
+                int tx = Math.Clamp(pts[tipIdx].X - (int)sz.Width / 2 - 6, PadL, Width - PadR - (int)sz.Width - 14);
+                int ty = pts[tipIdx].Y - 30;
+                if (ty < PadT) ty = pts[tipIdx].Y + 12;
+                var pill = new Rectangle(tx, ty, (int)sz.Width + 12, (int)sz.Height + 6);
+                using var pPath = Theme.RoundedRect(pill, 5);
+                using var pBg = new SolidBrush(Color.FromArgb(235, 28, 32, 40));
+                using var pBdr = new Pen(CurveColor, 1F);
+                using var pFg = new SolidBrush(Theme.TextMain);
+                g.FillPath(pBg, pPath);
+                g.DrawPath(pBdr, pPath);
+                g.DrawString(txt, Theme.FontSmall, pFg, tx + 6, ty + 3);
             }
         }
         catch (Exception ex)
         {
-            Logger.Error("曲线绘制异常: " + ex.Message); // 绘图失败不应拖垮整个程序
+            Logger.Error("曲线绘制异常: " + ex.Message);
         }
         base.OnPaint(e);
     }
@@ -132,7 +175,7 @@ internal class CurveEditor : Control
         else if (e.Button == MouseButtons.Right)
         {
             int hit = HitPoint(e.X, e.Y);
-            if (hit >= 0 && _pts.Count > 2)   // 至少保留两个节点
+            if (hit >= 0 && _pts.Count > 2)
             {
                 _pts.RemoveAt(hit);
                 _hover = -1;
@@ -151,11 +194,9 @@ internal class CurveEditor : Control
             int t = XToTemp(e.X);
             if (t > FanCurve.T1 + 1 && t < FanCurve.TEnd - 1)
             {
-                // 初始占空比取当前曲线在该温度的值，插入后夹在左右邻之间
                 int d = new FanCurve { Points = _pts.Select(p => p.Clone()).ToList() }.DutyAt(t);
                 int idx = _pts.Count(p => p.T < t);
-                var np = new FanPoint(t, d);
-                _pts.Insert(idx, np);
+                _pts.Insert(idx, new FanPoint(t, d));
                 ClampPoint(idx);
                 Invalidate();
                 Changed?.Invoke();
@@ -180,7 +221,7 @@ internal class CurveEditor : Control
     {
         if (_drag >= 0)
         {
-            _pts[_drag].T = XToTemp(e.X);          // 先落到鼠标位置，再夹回邻点之间
+            _pts[_drag].T = XToTemp(e.X);
             _pts[_drag].D = YToPct(e.Y);
             ClampPoint(_drag);
             Invalidate();
@@ -192,6 +233,7 @@ internal class CurveEditor : Control
             if (h != _hover)
             {
                 _hover = h;
+                Cursor = h >= 0 ? Cursors.Hand : Cursors.Default;
                 Invalidate();
             }
         }
@@ -200,14 +242,14 @@ internal class CurveEditor : Control
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
-        if (_drag >= 0) EditSettled?.Invoke();   // 拖动结束：自动持久化本次调整
+        if (_drag >= 0) EditSettled?.Invoke();
         _drag = -1;
         base.OnMouseUp(e);
     }
 
     protected override void OnMouseLeave(EventArgs e)
     {
-        if (_hover != -1) { _hover = -1; Invalidate(); }
+        if (_hover != -1) { _hover = -1; Cursor = Cursors.Default; Invalidate(); }
         base.OnMouseLeave(e);
     }
 }
@@ -219,36 +261,39 @@ internal class MainForm : Form
     private NotifyIcon _tray;
     private readonly System.Windows.Forms.Timer _uiTimer = new();
     private bool _reallyExit;
+    private bool _editingGpu;
 
+    private readonly Label _lblTitle = new();
     private readonly Label _lblStatus = new();
-    private readonly Label _lblCpu = new();
-    private readonly Label _lblGpu = new();
-    private readonly Label _lblRpm = new();
-    private readonly Label _lblHint = new();
-    private readonly RadioButton _rbAuto = new();
-    private readonly RadioButton _rbFwSilent = new();
-    private readonly RadioButton _rbCustom = new();
-    private readonly RadioButton _rbFanCpu = new();
-    private readonly RadioButton _rbFanGpu = new();
-    private readonly CurveEditor _editor = new();
-    private readonly CheckBox _chkAutoApply = new();
-    private readonly Button _btnNight = new();
-    private readonly Button _btnBalanced = new();
-    private readonly Button _btnPerf = new();
+    private readonly FlatPillButton _btnAutostart = new();
+    private readonly FlatPillButton _btnLog = new();
+    private readonly FlatPillButton _btnStock = new();
+
+    private readonly TelemetryCard _cardCpu = new();
+    private readonly TelemetryCard _cardGpu = new();
+    private readonly ProfileCardButton _profNight = new();
+    private readonly ProfileCardButton _profBalanced = new();
+    private readonly ProfileCardButton _profPerf = new();
     private readonly ComboBox _cmbFreq = new();
     private readonly ComboBox _cmbBoost = new();
-    private readonly Label _lblPower = new();
-    private bool _updatingUi;
+    private readonly FlatPillButton _btnApplyPower = new();
 
-    private static readonly Font FontTitle = new("Microsoft YaHei UI", 10.5F, FontStyle.Bold);
-    private static readonly Font FontBody = new("Microsoft YaHei UI", 9F);
+    private readonly FlatPillButton _tabCpu = new();
+    private readonly FlatPillButton _tabGpu = new();
+    private readonly FlatPillButton _btnApplyCurve = new();
+    private readonly CurveEditor _editor = new();
+    private readonly FlatPillButton _modeCustom = new();
+    private readonly FlatPillButton _modeSilent = new();
+    private readonly FlatPillButton _modeAuto = new();
+    private readonly FlatPillButton _btnAutoApply = new();
+    private readonly Label _lblCurveSummary = new();
 
     public MainForm()
     {
         string appDir = AppContext.BaseDirectory;
-        Logger.Init(Path.Combine(appDir, "logs"));   // 日志跟着 exe 走，便携场景不写到上级目录
-        Logger.Info("===== X15 性能与风扇管家 · Nako Edition v2.1 启动 =====");
-        SensorSource.Init();   // 软件传感器（CPU/GPU 温度与游戏加加同源），失败自动回退 EC
+        Logger.Init(Path.Combine(appDir, "logs"));
+        Logger.Info("===== X15 Control · Nako Edition v3.0 启动 =====");
+        SensorSource.Init();
 
         _cfg = EcConfig.Load(Path.Combine(appDir, "config.json"));
         _controller = new FanController(_cfg);
@@ -256,7 +301,7 @@ internal class MainForm : Form
 
         SetupUi();
         SetupTray();
-        SyncEditorToCurrentFan();   // 先让编辑器镜像当前曲线，避免应用时用空点覆盖
+        SyncEditorToCurrentFan();
 
         _uiTimer.Interval = 1000;
         _uiTimer.Tick += (_, _) => RefreshUi();
@@ -265,28 +310,23 @@ internal class MainForm : Form
         if (!OemChannel.Init())
         {
             MessageBox.Show(this,
-                "未找到 Control Center 的 InsydeDCHU.dll（C:\\Program Files (x86)\\ControlCenter）。\n" +
-                "没有它无法控制风扇，请确认 Control Center 3.0 已安装。",
+                "未找到 Control Center 的 InsydeDCHU.dll（C:\\Program Files (x86)\\ControlCenter）。",
                 "OEM 通道不可用", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         else
         {
-            // 1) 先快照 Control Center 当前调度 + 原始 Windows 电源方案
             PowerProfileManager.CaptureOriginalPlan();
             _controller.CaptureControlCenterState();
 
-            // 2) 载入我们上次应用的曲线（没有就用当前生效曲线兜底）
             if (!CurveManager.LoadFromFile())
                 CurveManager.LoadCurrent();
-            _controller.StartTelemetry();   // 常驻只读遥测
+            _controller.StartTelemetry();
 
-            // 3) 认领固件当前模式（零写入）
             var appData = OemChannel.GetAppData(4, 0, 256);
             int fwMode = appData.Length > 5 ? appData[5] : 0;
             if (fwMode is 3 or 6)
                 _controller.AdoptMode(fwMode);
 
-            // 4) 按配置在启动时同步应用性能调度 + 风扇曲线
             if (_cfg.ApplyModeOnStart)
             {
                 if (_cfg.SyncPowerWithFan)
@@ -299,184 +339,235 @@ internal class MainForm : Form
                 SelectMode(_cfg.DefaultMode);
             }
         }
-        SyncUiMode();
+        SyncAllControls();
         SyncEditorToCurrentFan();
         RefreshUi();
     }
 
-    // ---------- UI ----------
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        Theme.ApplyDarkTitleBar(Handle);
+    }
 
     private void SetupUi()
     {
-        Text = "X15 性能与风扇管家 · Nako Edition v2.1";
+        Text = "X15 Control · Nako Edition v3.0";
+        BackColor = Theme.BgWindow;
+        ForeColor = Theme.TextMain;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(520, 700);
-        Font = FontBody;
+        ClientSize = new Size(840, 540);
+        Font = Theme.FontBody;
         Icon = SystemIcons.Application;
 
-        _lblStatus.SetBounds(20, 10, 480, 22);
-        _lblStatus.Font = FontTitle;
-        _lblStatus.Text = "状态：初始化…";
-        _lblCpu.SetBounds(20, 36, 480, 18);
-        _lblGpu.SetBounds(20, 56, 480, 18);
-        _lblPower.SetBounds(20, 76, 480, 18);
-        _lblPower.ForeColor = Color.FromArgb(30, 95, 165);
-        _lblPower.Text = "性能调度：初始化…";
-        _lblRpm.SetBounds(20, 96, 480, 32);
+        _lblTitle.SetBounds(20, 14, 112, 24);
+        _lblTitle.Font = Theme.FontHeader;
+        _lblTitle.ForeColor = Theme.TextMain;
+        _lblTitle.Text = "X15 Control";
 
-        // 性能 + 风扇 一键联动区
-        var gbSync = new GroupBox { Text = "性能 + 风扇 一键联动调度", Bounds = new Rectangle(20, 132, 480, 104) };
-        _btnNight.SetBounds(12, 22, 146, 32);
-        _btnNight.Text = "夜间极静 (≤35% / 1.7G)";
-        _btnNight.Click += (_, _) => ApplySyncProfile(SyncProfile.NightSilent);
+        _lblStatus.SetBounds(136, 18, 415, 20);
+        _lblStatus.Font = Theme.FontBody;
+        _lblStatus.ForeColor = Theme.AccentGrn;
+        _lblStatus.Text = "● 初始化中…";
 
-        _btnBalanced.SetBounds(166, 22, 146, 32);
-        _btnBalanced.Text = "日间均衡 (节能睿频)";
-        _btnBalanced.Click += (_, _) => ApplySyncProfile(SyncProfile.DayBalanced);
+        _btnAutostart.SetBounds(564, 14, 84, 26);
+        _btnAutostart.Label = AutostartTaskExists() ? "自启: 开" : "自启: 关";
+        _btnAutostart.Selected = AutostartTaskExists();
+        _btnAutostart.Click += (_, _) => { ToggleAutostart(!AutostartTaskExists()); SyncAllControls(); };
 
-        _btnPerf.SetBounds(320, 22, 146, 32);
-        _btnPerf.Text = "满血性能 (全速释放)";
-        _btnPerf.Click += (_, _) => ApplySyncProfile(SyncProfile.Performance);
+        _btnLog.SetBounds(656, 14, 72, 26);
+        _btnLog.Label = "日志";
+        _btnLog.Click += (_, _) => { try { Process.Start("explorer.exe", Logger.LogDir); } catch { } };
 
-        var lblFreq = new Label { Bounds = new Rectangle(12, 66, 68, 22), Text = "CPU限频:" };
-        _cmbFreq.SetBounds(80, 62, 102, 24);
+        _btnStock.SetBounds(736, 14, 84, 26);
+        _btnStock.Label = "还原原厂";
+        _btnStock.Click += (_, _) => RestoreAllStock();
+
+        var div = new Panel { Bounds = new Rectangle(20, 50, 800, 1), BackColor = Theme.Border };
+
+        _cardCpu.SetBounds(20, 64, 280, 82);
+        _cardCpu.Title = "CPU";
+        _cardCpu.BarColor = Theme.AccentBlue;
+
+        _cardGpu.SetBounds(20, 156, 280, 82);
+        _cardGpu.Title = "GPU";
+        _cardGpu.BarColor = Theme.AccentGrn;
+
+        var lblSec1 = new Label { Bounds = new Rectangle(20, 250, 200, 16), Font = Theme.FontSmall, ForeColor = Theme.TextMuted, Text = "性能与风扇联动" };
+
+        _profNight.SetBounds(20, 270, 280, 50);
+        _profNight.Title = "夜间极静";
+        _profNight.Subtitle = "风扇 ≤35% · 1.7 GHz · 关睿频";
+        _profNight.Accent = Theme.AccentBlue;
+        _profNight.Click += (_, _) => ApplySyncProfile(SyncProfile.NightSilent);
+
+        _profBalanced.SetBounds(20, 328, 280, 50);
+        _profBalanced.Title = "日间均衡";
+        _profBalanced.Subtitle = "均衡曲线 · 节能睿频 · 不限频";
+        _profBalanced.Accent = Theme.AccentGrn;
+        _profBalanced.Click += (_, _) => ApplySyncProfile(SyncProfile.DayBalanced);
+
+        _profPerf.SetBounds(20, 386, 280, 50);
+        _profPerf.Title = "满血性能";
+        _profPerf.Subtitle = "强冷曲线 · 激进睿频 · 全速释放";
+        _profPerf.Accent = Theme.AccentAmb;
+        _profPerf.Click += (_, _) => ApplySyncProfile(SyncProfile.Performance);
+
+        var lblSec2 = new Label { Bounds = new Rectangle(20, 448, 200, 16), Font = Theme.FontSmall, ForeColor = Theme.TextMuted, Text = "CPU 实时微调" };
+
+        _cmbFreq.SetBounds(20, 468, 96, 26);
         _cmbFreq.DropDownStyle = ComboBoxStyle.DropDownList;
+        _cmbFreq.BackColor = Theme.BgCard;
+        _cmbFreq.ForeColor = Theme.TextMain;
+        _cmbFreq.FlatStyle = FlatStyle.Flat;
         _cmbFreq.Items.AddRange(new object[] { "不限频", "3500 MHz", "2800 MHz", "2200 MHz", "1700 MHz", "1400 MHz" });
 
-        var lblBoost = new Label { Bounds = new Rectangle(192, 66, 42, 22), Text = "睿频:" };
-        _cmbBoost.SetBounds(234, 62, 106, 24);
+        _cmbBoost.SetBounds(122, 468, 96, 26);
         _cmbBoost.DropDownStyle = ComboBoxStyle.DropDownList;
-        _cmbBoost.Items.AddRange(new object[] { "关闭", "节能睿频", "激进睿频" });
+        _cmbBoost.BackColor = Theme.BgCard;
+        _cmbBoost.ForeColor = Theme.TextMain;
+        _cmbBoost.FlatStyle = FlatStyle.Flat;
+        _cmbBoost.Items.AddRange(new object[] { "关睿频", "节能睿频", "激进睿频" });
 
-        var btnApplyPower = new Button { Bounds = new Rectangle(350, 61, 116, 26), Text = "应用性能微调", BackColor = Color.FromArgb(220, 236, 250) };
-        btnApplyPower.Click += (_, _) => ApplyCustomPowerFromUi();
+        _btnApplyPower.SetBounds(224, 467, 76, 26);
+        _btnApplyPower.Label = "应用";
+        _btnApplyPower.Primary = true;
+        _btnApplyPower.Click += (_, _) => ApplyCustomPowerFromUi();
 
-        gbSync.Controls.AddRange(new Control[] { _btnNight, _btnBalanced, _btnPerf, lblFreq, _cmbFreq, lblBoost, _cmbBoost, btnApplyPower });
+        _tabCpu.SetBounds(318, 64, 96, 28);
+        _tabCpu.Label = "CPU 曲线";
+        _tabCpu.Selected = true;
+        _tabCpu.Click += (_, _) => { _editingGpu = false; SyncEditorToCurrentFan(); SyncAllControls(); };
 
-        var gb = new GroupBox { Text = "风扇底层模式", Bounds = new Rectangle(20, 242, 480, 48) };
-        _rbAuto.SetBounds(12, 19, 0, 22); _rbAuto.AutoSize = true; _rbAuto.Text = "自动（原厂）";
-        _rbFwSilent.SetBounds(150, 19, 0, 22); _rbFwSilent.AutoSize = true; _rbFwSilent.Text = "固件静音";
-        _rbCustom.SetBounds(280, 19, 0, 22); _rbCustom.AutoSize = true; _rbCustom.Text = "自定义曲线（推荐）";
-        _rbAuto.CheckedChanged += (_, _) => { if (!_updatingUi && _rbAuto.Checked) SelectMode(0); };
-        _rbFwSilent.CheckedChanged += (_, _) => { if (!_updatingUi && _rbFwSilent.Checked) SelectMode(3); };
-        _rbCustom.CheckedChanged += (_, _) => { if (!_updatingUi && _rbCustom.Checked) ApplyEditorCurve(); };
-        gb.Controls.AddRange(new Control[] { _rbAuto, _rbFwSilent, _rbCustom });
+        _tabGpu.SetBounds(420, 64, 96, 28);
+        _tabGpu.Label = "GPU 曲线";
+        _tabGpu.Click += (_, _) => { _editingGpu = true; SyncEditorToCurrentFan(); SyncAllControls(); };
 
-        _rbFanCpu.SetBounds(20, 298, 0, 22); _rbFanCpu.AutoSize = true; _rbFanCpu.Text = "CPU 风扇";
-        _rbFanGpu.SetBounds(160, 298, 0, 22); _rbFanGpu.AutoSize = true; _rbFanGpu.Text = "GPU 风扇";
-        _rbFanCpu.Checked = true;
-        _rbFanCpu.CheckedChanged += (_, _) => { if (_rbFanCpu.Checked) SyncEditorToCurrentFan(); };
-        _rbFanGpu.CheckedChanged += (_, _) => { if (_rbFanGpu.Checked) SyncEditorToCurrentFan(); };
-        var lblDrag = new Label { Bounds = new Rectangle(296, 300, 206, 20), ForeColor = Color.DimGray, Text = "拖动调整 · 双击加点 · 右键删点" };
-
-        _editor.Bounds = new Rectangle(20, 324, 480, 212);
-        _editor.Changed += () => SaveEditorToCurrentFan();
-        _editor.EditSettled += () =>
+        var lblDrag = new Label
         {
-            SaveEditorToCurrentFan();
-            CurveManager.SaveToFile();
+            Bounds = new Rectangle(528, 70, 176, 18),
+            Font = Theme.FontSmall,
+            ForeColor = Theme.TextMuted,
+            Text = "拖动调点 · 双击加点 · 右键删点"
         };
 
-        var btnApply = new Button { Bounds = new Rectangle(20, 544, 232, 32), Text = "仅应用当前风扇曲线", BackColor = Color.FromArgb(210, 230, 160) };
-        btnApply.Click += (_, _) => ApplyEditorCurve();
-        var btnStock = new Button { Bounds = new Rectangle(268, 544, 232, 32), Text = "还原原厂（风扇 + 电源方案）" };
-        btnStock.Click += (_, _) => RestoreAllStock();
+        _btnApplyCurve.SetBounds(712, 64, 108, 28);
+        _btnApplyCurve.Label = "写入 EC";
+        _btnApplyCurve.Primary = true;
+        _btnApplyCurve.Click += (_, _) => ApplyEditorCurve();
 
-        _chkAutoApply.SetBounds(20, 586, 0, 22); _chkAutoApply.AutoSize = true;
-        _chkAutoApply.Text = "启动后自动应用性能与风扇联动方案";
-        _chkAutoApply.Checked = _cfg.ApplyModeOnStart;
-        _chkAutoApply.CheckedChanged += (_, _) => { _cfg.ApplyModeOnStart = _chkAutoApply.Checked; SaveConfig(); };
+        _editor.SetBounds(318, 102, 502, 354);
+        _editor.Changed += () => SaveEditorToCurrentFan();
+        _editor.EditSettled += () => { SaveEditorToCurrentFan(); CurveManager.SaveToFile(); };
 
-        var chkAutostart = new CheckBox { Bounds = new Rectangle(285, 586, 0, 22), AutoSize = true, Text = "开机自启" };
-        chkAutostart.Checked = AutostartTaskExists();
-        chkAutostart.CheckedChanged += (_, _) => ToggleAutostart(chkAutostart.Checked);
+        _modeCustom.SetBounds(318, 467, 94, 26);
+        _modeCustom.Label = "自定义曲线";
+        _modeCustom.Click += (_, _) => ApplyEditorCurve();
 
-        var linkLog = new LinkLabel { Bounds = new Rectangle(410, 586, 95, 22), Text = "打开日志" };
-        linkLog.LinkClicked += (_, _) => { try { Process.Start("explorer.exe", Logger.LogDir); } catch { } };
+        _modeSilent.SetBounds(418, 467, 84, 26);
+        _modeSilent.Label = "固件静音";
+        _modeSilent.Click += (_, _) => SelectMode(3);
 
-        _lblHint.SetBounds(20, 616, 480, 74);
-        _lblHint.ForeColor = Color.Gray;
-        _lblHint.Text = "三档联动一键同步调节 Windows CPU 限频/睿频策略 与 EC 多点风扇曲线；\r\n" +
-                        "已移除 97° 软件强切全速（5 帧中位数防抖，硬件 EC/TJMax 底层保护仍在）；\r\n" +
-                        "请勿与 CC3.0 同时调风扇。主显示为 DTS 结温，括号 EC 为风扇实际依据。";
+        _modeAuto.SetBounds(508, 467, 84, 26);
+        _modeAuto.Label = "原厂自动";
+        _modeAuto.Click += (_, _) => SelectMode(0);
+
+        _btnAutoApply.SetBounds(688, 467, 132, 26);
+        _btnAutoApply.Label = _cfg.ApplyModeOnStart ? "启动自动联动: 开" : "启动自动联动: 关";
+        _btnAutoApply.Selected = _cfg.ApplyModeOnStart;
+        _btnAutoApply.Click += (_, _) =>
+        {
+            _cfg.ApplyModeOnStart = !_cfg.ApplyModeOnStart;
+            SaveConfig();
+            SyncAllControls();
+        };
+
+        _lblCurveSummary.SetBounds(318, 502, 502, 20);
+        _lblCurveSummary.Font = Theme.FontSmall;
+        _lblCurveSummary.ForeColor = Theme.TextMuted;
+        _lblCurveSummary.Text = "";
 
         Controls.AddRange(new Control[]
         {
-            _lblStatus, _lblCpu, _lblGpu, _lblPower, _lblRpm, gbSync, gb,
-            _rbFanCpu, _rbFanGpu, lblDrag, _editor,
-            btnApply, btnStock,
-            _chkAutoApply, chkAutostart, linkLog, _lblHint
+            _lblTitle, _lblStatus, _btnAutostart, _btnLog, _btnStock, div,
+            _cardCpu, _cardGpu, lblSec1, _profNight, _profBalanced, _profPerf,
+            lblSec2, _cmbFreq, _cmbBoost, _btnApplyPower,
+            _tabCpu, _tabGpu, lblDrag, _btnApplyCurve, _editor,
+            _modeCustom, _modeSilent, _modeAuto, _btnAutoApply, _lblCurveSummary
         });
-        SyncPowerControlsFromConfig();
     }
 
     private void SetupTray()
     {
         var menu = new ContextMenuStrip();
-        menu.Items.Add("打开主窗口", null, (_, _) => ShowAndActivate());
+        menu.Items.Add("打开 X15 Control", null, (_, _) => ShowAndActivate());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("夜间极静（≤35% + 限频 1.7G）", null, (_, _) => ApplySyncProfile(SyncProfile.NightSilent));
-        menu.Items.Add("日间均衡（节能睿频 + 均衡曲线）", null, (_, _) => ApplySyncProfile(SyncProfile.DayBalanced));
-        menu.Items.Add("满血性能（激进睿频 + 强冷曲线）", null, (_, _) => ApplySyncProfile(SyncProfile.Performance));
+        menu.Items.Add("夜间极静（≤35% + 1.7G）", null, (_, _) => ApplySyncProfile(SyncProfile.NightSilent));
+        menu.Items.Add("日间均衡（节能睿频）", null, (_, _) => ApplySyncProfile(SyncProfile.DayBalanced));
+        menu.Items.Add("满血性能（激进睿频）", null, (_, _) => ApplySyncProfile(SyncProfile.Performance));
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("还原原厂（风扇 + 电源方案）", null, (_, _) => RestoreAllStock());
-        menu.Items.Add("退出（自动复原）", null, (_, _) => ReallyExit());
+        menu.Items.Add("还原原厂（风扇 + 电源）", null, (_, _) => RestoreAllStock());
+        menu.Items.Add("退出", null, (_, _) => ReallyExit());
 
         _tray = new NotifyIcon
         {
             Icon = SystemIcons.Application,
-            Text = "X15 性能与风扇管家 v2.1",
+            Text = "X15 Control v3.0",
             Visible = true,
             ContextMenuStrip = menu
         };
         _tray.DoubleClick += (_, _) => ShowAndActivate();
     }
 
-    // ---------- 曲线 ----------
+    private FanCurve CurrentFanCurve => _editingGpu ? CurveManager.Gpu : CurveManager.Cpu;
 
-    private FanCurve CurrentFanCurve => _rbFanGpu.Checked ? CurveManager.Gpu : CurveManager.Cpu;
-
-    private void SyncEditorToCurrentFan() => _editor.Load(CurrentFanCurve);
+    private void SyncEditorToCurrentFan()
+    {
+        _editor.CurveColor = _editingGpu ? Theme.AccentGrn : Theme.AccentBlue;
+        _editor.Load(CurrentFanCurve);
+    }
 
     private void SaveEditorToCurrentFan() => _editor.SaveTo(CurrentFanCurve);
 
-    private void SyncPowerControlsFromConfig()
+    private void SyncAllControls()
     {
-        _updatingUi = true;
-        int f = PowerProfileManager.CurrentMaxFreqMhz;
-        _cmbFreq.SelectedIndex = f switch
+        var active = PowerProfileManager.CurrentProfile;
+        _profNight.Active = active == SyncProfile.NightSilent;
+        _profBalanced.Active = active == SyncProfile.DayBalanced;
+        _profPerf.Active = active == SyncProfile.Performance;
+
+        _cmbFreq.SelectedIndex = PowerProfileManager.CurrentMaxFreqMhz switch
         {
-            0 => 0,
-            3500 => 1,
-            2800 => 2,
-            2200 => 3,
-            1700 => 4,
-            1400 => 5,
-            _ => 4
+            0 => 0, 3500 => 1, 2800 => 2, 2200 => 3, 1700 => 4, 1400 => 5, _ => 4
         };
         _cmbBoost.SelectedIndex = PowerProfileManager.CurrentBoostMode switch
         {
-            0 => 0,
-            4 => 1,
-            2 => 2,
-            _ => 0
+            0 => 0, 4 => 1, 2 => 2, _ => 0
         };
-        var active = PowerProfileManager.CurrentProfile;
-        _btnNight.BackColor = active == SyncProfile.NightSilent ? Color.FromArgb(195, 222, 250) : SystemColors.Control;
-        _btnBalanced.BackColor = active == SyncProfile.DayBalanced ? Color.FromArgb(210, 235, 195) : SystemColors.Control;
-        _btnPerf.BackColor = active == SyncProfile.Performance ? Color.FromArgb(250, 215, 195) : SystemColors.Control;
-        _lblPower.Text = $"性能调度：{PowerProfileManager.CurrentSummary}";
-        _updatingUi = false;
+
+        _tabCpu.Selected = !_editingGpu; _tabCpu.Invalidate();
+        _tabGpu.Selected = _editingGpu; _tabGpu.Invalidate();
+
+        int m = _controller.TargetMode;
+        _modeCustom.Selected = m == 6; _modeCustom.Invalidate();
+        _modeSilent.Selected = m == 3; _modeSilent.Invalidate();
+        _modeAuto.Selected = m == 0 || m < 0; _modeAuto.Invalidate();
+
+        bool autoSt = AutostartTaskExists();
+        _btnAutostart.Label = autoSt ? "自启: 开" : "自启: 关";
+        _btnAutostart.Selected = autoSt;
+        _btnAutostart.Invalidate();
+
+        _btnAutoApply.Label = _cfg.ApplyModeOnStart ? "启动自动联动: 开" : "启动自动联动: 关";
+        _btnAutoApply.Selected = _cfg.ApplyModeOnStart;
+        _btnAutoApply.Invalidate();
     }
 
     private void ApplySyncProfile(SyncProfile profile)
     {
-        // 1) 切性能方案
         PowerProfileManager.ApplyPreset(profile);
-
-        // 2) 切匹配的风扇曲线
         var (cpu, gpu) = profile switch
         {
             SyncProfile.NightSilent => (CurveManager.NightCpu(), CurveManager.NightGpu()),
@@ -487,44 +578,28 @@ internal class MainForm : Form
         SyncEditorToCurrentFan();
         CurveManager.SaveToFile();
 
-        // 3) 持久化配置并立即刷写 EC
         _cfg.ActiveProfile = profile.ToString();
         _cfg.CpuBoostMode = PowerProfileManager.CurrentBoostMode;
         _cfg.CpuMaxFreqMhz = PowerProfileManager.CurrentMaxFreqMhz;
         SaveConfig();
 
         ApplyEditorCurve();
-        SyncPowerControlsFromConfig();
+        SyncAllControls();
         RefreshUi();
     }
 
     private void ApplyCustomPowerFromUi()
     {
-        int freq = _cmbFreq.SelectedIndex switch
-        {
-            0 => 0,
-            1 => 3500,
-            2 => 2800,
-            3 => 2200,
-            4 => 1700,
-            5 => 1400,
-            _ => 1700
-        };
-        int boost = _cmbBoost.SelectedIndex switch
-        {
-            0 => 0,
-            1 => 4,
-            2 => 2,
-            _ => 0
-        };
+        int freq = _cmbFreq.SelectedIndex switch { 0 => 0, 1 => 3500, 2 => 2800, 3 => 2200, 4 => 1700, 5 => 1400, _ => 1700 };
+        int boost = _cmbBoost.SelectedIndex switch { 0 => 0, 1 => 4, 2 => 2, _ => 0 };
         if (PowerProfileManager.ApplyCustom(boost, freq))
         {
             _cfg.ActiveProfile = "Custom";
             _cfg.CpuBoostMode = boost;
             _cfg.CpuMaxFreqMhz = freq;
             SaveConfig();
-            SyncPowerControlsFromConfig();
-            _tray.ShowBalloonTip(2000, "性能调度已更新", PowerProfileManager.CurrentSummary, ToolTipIcon.Info);
+            SyncAllControls();
+            RefreshUi();
         }
     }
 
@@ -532,139 +607,83 @@ internal class MainForm : Form
     {
         PowerProfileManager.RestoreOriginalPlan();
         SelectMode(0);
-        SyncPowerControlsFromConfig();
+        SyncAllControls();
     }
 
     private void ApplyEditorCurve()
     {
-        if (!OemChannel.Available && !OemChannel.Init())
-        {
-            MessageBox.Show(this, "OEM 通道不可用。", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return;
-        }
+        if (!OemChannel.Available && !OemChannel.Init()) return;
         SaveEditorToCurrentFan();
-        Cursor = Cursors.WaitCursor;
-        try
+        if (_controller.ApplyCurve(CurveManager.Cpu, CurveManager.Gpu))
         {
-            if (_controller.ApplyCurve(CurveManager.Cpu, CurveManager.Gpu))
-            {
-                CurveManager.SaveToFile(); // 记住我们的曲线，下次启动覆盖时用
-                _tray.ShowBalloonTip(2500, "曲线已应用",
-                    $"多点曲线已应用（CPU {CurveManager.Cpu.Points.Count} 点 / GPU {CurveManager.Gpu.Points.Count} 点，随温度自动换区）", ToolTipIcon.Info);
-            }
-            else
-            {
-                MessageBox.Show(this, "曲线应用失败，详见日志。", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
+            CurveManager.SaveToFile();
+            SyncAllControls();
+            RefreshUi();
         }
-        finally { Cursor = Cursors.Default; }
-        SyncUiMode();
-        RefreshUi();
     }
 
     private void SelectMode(int mode)
     {
-        if (!OemChannel.Available && !OemChannel.Init())
-        {
-            MessageBox.Show(this, "OEM 通道不可用，无法切换模式。", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return;
-        }
-        Cursor = Cursors.WaitCursor;
-        try
-        {
-            switch (mode)
-            {
-                case 0:
-                    _controller.RestoreStock();
-                    break;
-                case 6:
-                    ApplyEditorCurve();
-                    return; // ApplyEditorCurve 内部已刷新
-                default:
-                    _controller.SetMode(mode);
-                    break;
-            }
-        }
-        finally { Cursor = Cursors.Default; }
-        SyncUiMode();
+        if (mode == 6) { ApplyEditorCurve(); return; }
+        if (mode == 0) _controller.RestoreStock();
+        else _controller.ApplyMode(mode);
+        SyncAllControls();
         RefreshUi();
-    }
-
-    /// <summary>让模式单选钮与控制器状态一致（抑制事件，避免递归触发应用）。</summary>
-    private void SyncUiMode()
-    {
-        _updatingUi = true;
-        try
-        {
-            int m = _controller.TargetMode;
-            _rbAuto.Checked = m == 0;
-            _rbFwSilent.Checked = m == 3;
-            _rbCustom.Checked = m == 6;
-        }
-        finally { _updatingUi = false; }
     }
 
     private void OnControllerAlert(string msg)
     {
-        if (InvokeRequired) BeginInvoke(() =>
-        {
-            _tray.ShowBalloonTip(5000, "风扇保护动作", msg, ToolTipIcon.Warning);
-            RefreshUi();
-        });
-        else
-        {
-            _tray.ShowBalloonTip(5000, "风扇保护动作", msg, ToolTipIcon.Warning);
-            RefreshUi();
-        }
+        if (InvokeRequired) { BeginInvoke(() => OnControllerAlert(msg)); return; }
+        _tray?.ShowBalloonTip(2500, "X15 Control", msg, ToolTipIcon.Info);
     }
 
     private void RefreshUi()
     {
-        var t = _controller.Last;
         var st = _controller.State;
-        string modeText = _controller.TargetMode < 0 ? "未设置"
-            : FanController.ModeName(_controller.TargetMode) +
-              (_controller.ActiveMode != _controller.TargetMode
-                  ? $"（过热保护中，实际：{FanController.ModeName(_controller.ActiveMode)}）" : "");
-        string statusText = st switch
-        {
-            ControllerState.Managed => $"状态：静音曲线管理中 —— {modeText}",
-            ControllerState.Fault => "状态：OEM 通道异常",
-            _ => "状态：未管理（固件自动）"
-        };
-        if (_controller.TelemetryStale)
-            statusText += "　⚠ 遥测停滞，正在自动恢复…";
-        else if (_controller.CurveOverridden)
-            statusText += "　⚠ 曲线被外部覆盖（CC3.0 性能模式？）";
-        _lblStatus.Text = statusText;
-        _lblStatus.ForeColor = _controller.TelemetryStale || _controller.CurveOverridden ? Color.Orange :
-                               st == ControllerState.Managed ? Color.Green :
-                               st == ControllerState.Fault ? Color.Red : Color.Black;
+        bool ok = st == ControllerState.Managed && !_controller.TelemetryStale && !_controller.CurveOverridden;
+        _lblStatus.ForeColor = ok ? Theme.AccentGrn : (_controller.TelemetryStale || _controller.CurveOverridden ? Theme.AccentAmb : Theme.TextSub);
+        string statusStr = $"● {PowerProfileManager.CurrentSummary}";
+        if (_controller.TelemetryStale) statusStr += " · 遥测恢复中";
+        if (_controller.CurveOverridden) statusStr += " · 外部覆盖";
+        _lblStatus.Text = statusStr;
 
-        if (t is { Valid: true })
+        var t = _controller.Last;
+        if (t.Valid)
         {
-            int ec = _controller.CpuTempFiltered, dts = _controller.CpuTempDts, gpuT = _controller.GpuTempFiltered;
-            string cpuShown = dts >= 0
-                ? (ec >= 0 && Math.Abs(dts - ec) >= 3 ? $"{dts}°C（EC {ec}°）" : $"{dts}°C")
-                : (ec >= 0 ? $"{ec}°C" : "--");
-            string cpuTray = dts >= 0 ? dts.ToString() : (ec >= 0 ? ec.ToString() : "--");
-            _lblCpu.Text = $"CPU：{cpuShown}   风扇 {t.CpuDuty * 100 / 255}%   约 {OemTelemetry.DisplayRpm(t.CpuRpmRaw)} RPM";
-            _lblGpu.Text = $"GPU：{(gpuT >= 0 ? gpuT.ToString() : "--")}°C   风扇 {t.Gpu1Duty * 100 / 255}%   约 {OemTelemetry.DisplayRpm(t.Gpu1RpmRaw)} RPM";
-            _lblRpm.ForeColor = Color.DimGray;
-            _lblRpm.Text = $"CPU 曲线 {Pts(CurveManager.Cpu)}（EC 口径）\r\nGPU 曲线 {Pts(CurveManager.Gpu)}";
-            _lblPower.Text = $"性能调度：{PowerProfileManager.CurrentSummary}";
-            string trayTxt = $"X15 {PowerProfileManager.CurrentSummary} | C:{cpuTray}° G:{(gpuT >= 0 ? gpuT.ToString() : "--")}°";
+            int dts = _controller.CpuTempDts;
+            int ec = _controller.CpuTempFiltered >= 0 ? _controller.CpuTempFiltered : t.CpuTemp;
+            int gpuT = _controller.GpuTempFiltered >= 0 ? _controller.GpuTempFiltered : t.Gpu1Temp;
+
+            int cpuDuty = t.CpuDuty * 100 / 255;
+            int gpuDuty = t.Gpu1Duty * 100 / 255;
+            int cpuRpm = OemTelemetry.DisplayRpm(t.CpuRpmRaw);
+            int gpuRpm = OemTelemetry.DisplayRpm(t.Gpu1RpmRaw);
+
+            _cardCpu.TempText = dts >= 0 ? $"{dts}°" : (ec >= 0 ? $"{ec}°" : "--°");
+            _cardCpu.SubBadge = ec >= 0 ? $"EC {ec}°" : "";
+            _cardCpu.DutyPct = cpuDuty;
+            _cardCpu.Rpm = cpuRpm;
+            _cardCpu.BarColor = ec >= 90 ? Theme.AccentAmb : Theme.AccentBlue;
+            _cardCpu.Invalidate();
+
+            _cardGpu.TempText = gpuT >= 0 ? $"{gpuT}°" : "--°";
+            _cardGpu.SubBadge = gpuT <= 58 ? "低负载" : "";
+            _cardGpu.DutyPct = gpuDuty;
+            _cardGpu.Rpm = gpuRpm;
+            _cardGpu.BarColor = gpuT >= 88 ? Theme.AccentAmb : Theme.AccentGrn;
+            _cardGpu.Invalidate();
+
+            _editor.LiveTemp = _editingGpu ? gpuT : ec;
+            _editor.LiveDuty = _editingGpu ? gpuDuty : cpuDuty;
+            _editor.Invalidate();
+
+            _lblCurveSummary.Text = $"{(_editingGpu ? "GPU" : "CPU")} 节点: {Pts(CurrentFanCurve)}";
+            string trayTxt = $"X15 {PowerProfileManager.CurrentSummary} | C:{(dts >= 0 ? dts : ec)}° {cpuDuty}%";
             _tray.Text = trayTxt.Length > 63 ? trayTxt[..63] : trayTxt;
-        }
-        else
-        {
-            _lblCpu.Text = "CPU：--（等待遥测）";
-            _lblGpu.Text = "GPU：--";
-            _lblRpm.Text = "";
         }
     }
 
-    private static string Pts(FanCurve c) => string.Join(" ", c.Points.Select(p => $"{p.T}>{p.D}%"));
+    private static string Pts(FanCurve c) => string.Join("  ", c.Points.Select(p => $"{p.T}°→{p.D}%"));
 
     private void SaveConfig()
     {
@@ -694,17 +713,15 @@ internal class MainForm : Form
     {
         try
         {
-            string exe = Path.Combine(AppContext.BaseDirectory, "FanSilencer.exe");
+            string exe = Process.GetCurrentProcess().MainModule?.FileName ?? "";
             string args = enable
-                ? $"/Create /TN FanSilencer /TR \"{exe}\" /SC ONLOGON /RL HIGHEST /F"
+                ? $"/Create /TN FanSilencer /TR \"\\\"{exe}\\\"\" /SC ONLOGON /RL HIGHEST /F"
                 : "/Delete /TN FanSilencer /F";
-            var psi = new ProcessStartInfo("schtasks", args)
-            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+            var psi = new ProcessStartInfo("schtasks", args) { UseShellExecute = false, CreateNoWindow = true };
             using var p = Process.Start(psi);
-            p.WaitForExit(5000);
-            Logger.Info($"开机自启{(enable ? "已开启" : "已关闭")}，schtasks 退出码 {p.ExitCode}");
+            p.WaitForExit(3000);
         }
-        catch (Exception ex) { Logger.Error("设置开机自启失败: " + ex.Message); }
+        catch (Exception ex) { Logger.Error("自启设置失败: " + ex.Message); }
     }
 
     private void ShowAndActivate()
@@ -717,48 +734,26 @@ internal class MainForm : Form
     private void ReallyExit()
     {
         _reallyExit = true;
-        // 退出时自动回放快照，把 Control Center 的调度复原
-        _controller.RestoreControlCenterState();
+        _uiTimer.Stop();
+        PowerProfileManager.RestoreOriginalPlan();
+        _controller.Stop();
+        SensorSource.Close();
         _tray.Visible = false;
+        _tray.Dispose();
         Application.Exit();
     }
 
     protected override void WndProc(ref Message m)
     {
         const int WM_POWERBROADCAST = 0x0218;
-        const int PBT_APMRESUMESUSPEND = 0x07;      // 睡眠唤醒
-        const int PBT_APMRESUMEAUTOMATIC = 0x12;    // 自动唤醒
+        const int PBT_APMRESUMESUSPEND = 0x07;
+        const int PBT_APMRESUMEAUTOMATIC = 0x12;
         if (m.Msg == WM_POWERBROADCAST && (m.WParam.ToInt64() is PBT_APMRESUMESUSPEND or PBT_APMRESUMEAUTOMATIC))
         {
-            OemChannel.Reset();   // 唤醒后驱动句柄失效，重置防止遥测冻结
+            OemChannel.Reset();
             Logger.Info("系统从睡眠唤醒，OEM 通道已重置");
         }
-        const int WM_QUERYENDSESSION = 0x0011;      // 系统即将关机/注销：记录现场，便于事后排查"不明关机"
-        if (m.Msg == WM_QUERYENDSESSION)
-        {
-            try
-            {
-                string fg = "未知";
-                var h = Forensics.GetForegroundWindow();
-                if (h != IntPtr.Zero && Forensics.GetWindowThreadProcessId(h, out uint procId) != 0)
-                    fg = Process.GetProcessById((int)procId)?.ProcessName ?? "未知";
-                var apps = Process.GetProcesses()
-                    .Where(pr => !string.IsNullOrWhiteSpace(pr.MainWindowTitle))
-                    .Select(pr => pr.ProcessName)
-                    .Take(10).ToList();
-                Logger.Info($"系统即将关机/注销（ lParam=0x{m.LParam.ToInt64():X} ）现场: 前台={fg}；带窗口进程={string.Join("/", apps)}");
-            }
-            catch (Exception ex) { Logger.Error("关机现场记录失败: " + ex.Message); }
-        }
         base.WndProc(ref m);
-    }
-
-    private static class Forensics
-    {
-        [DllImport("user32.dll")]
-        public static extern IntPtr GetForegroundWindow();
-        [DllImport("user32.dll")]
-        public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -770,16 +765,5 @@ internal class MainForm : Form
             return;
         }
         base.OnFormClosing(e);
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            _uiTimer?.Dispose();
-            _tray?.Dispose();
-            _controller?.Dispose();
-        }
-        base.Dispose(disposing);
     }
 }
