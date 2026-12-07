@@ -1,8 +1,7 @@
-name: Build X15 FanSilencer Nako Edition
-
+name: Build and Release Nako Edition v7.0
 on:
   push:
-    branches: [ main ]
+    branches: [ main, master ]
   workflow_dispatch:
 
 permissions:
@@ -13,25 +12,20 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Setup .NET 8
-        uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-
-      - name: Publish framework-dependent Win64 build
+      - name: Publish FanSilencer
+        run: dotnet publish FanSilencer/FanSilencer.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish_out
+      - name: Copy configs & Zip
         shell: pwsh
         run: |
-          dotnet publish src/FanSilencer/FanSilencer.csproj -c Release -r win-x64 --no-self-contained -o dist
-          Compress-Archive -Path dist\* -DestinationPath X15-FanSilencer-Nako-v6.1.zip -Force
-
-      - name: Publish Release v6.1.0-nako
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release delete v6.1.0-nako --yes 2>$null
-          git push origin :refs/tags/v6.1.0-nako 2>$null
-          gh release create v6.1.0-nako X15-FanSilencer-Nako-v6.1.zip `
-            --title "X15 Control · Nako Edition v6.1 (Smooth Silent Night)" `
-            --notes "v6.1 流畅静音调优：解除夜间过度降频卡顿，将夜间极静档调整为 3200 MHz + 节能睿频 + 100% 处理器状态 + EPP 45，同时保持 EC 风扇曲线 ≤35% 低噪运行。"
+          Copy-Item FanSilencer/config.json publish_out/ -Force
+          Copy-Item FanSilencer/curve.json publish_out/ -Force
+          Compress-Archive -Path publish_out/* -DestinationPath X15-FanSilencer-Nako-v7.0.zip -Force
+      - name: Release v7.0.0-nako
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v7.0.0-nako
+          name: "X15 Control · Nako Edition v7.0 (Sidebar Craft UI + Zero-Lag Night)"
+          files: X15-FanSilencer-Nako-v7.0.zip
