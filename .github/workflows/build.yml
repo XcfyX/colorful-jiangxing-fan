@@ -16,12 +16,12 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - name: Publish FanSilencer
-        run: dotnet publish FanSilencer/FanSilencer.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish_out
+        run: dotnet publish src/FanSilencer/FanSilencer.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish_out
       - name: Copy configs & Zip
         shell: pwsh
         run: |
-          Copy-Item FanSilencer/config.json publish_out/ -Force
-          Copy-Item FanSilencer/curve.json publish_out/ -Force
+          Copy-Item src/FanSilencer/config.json publish_out/ -Force
+          Copy-Item src/FanSilencer/curve.json publish_out/ -Force
           Compress-Archive -Path publish_out/* -DestinationPath X15-FanSilencer-Nako-v7.0.zip -Force
       - name: Release v7.0.0-nako
         uses: softprops/action-gh-release@v2
