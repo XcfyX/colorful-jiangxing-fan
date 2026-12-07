@@ -283,7 +283,7 @@ internal class MainForm : Form
     {
         string appDir = AppContext.BaseDirectory;
         Logger.Init(Path.Combine(appDir, "logs"));
-        Logger.Info("===== X15 Control · Nako Edition v6.0 启动 =====");
+        Logger.Info("===== X15 Control · Nako Edition v6.1 启动 =====");
         SensorSource.Init();
 
         _cfg = EcConfig.Load(Path.Combine(appDir, "config.json"));
@@ -366,7 +366,7 @@ internal class MainForm : Form
                 var (ramPct, ramUsed, ramTot) = SystemTools.GetRamInfo();
                 return new
                 {
-                    version = "6.0.0-nako",
+                    version = "6.1.0-nako",
                     acPlugged = SystemTools.GetPowerInfo().acPlugged,
                     batteryPct = SystemTools.GetPowerInfo().batteryPct,
                     profile = PowerProfileManager.CurrentProfile.ToString(),
@@ -417,7 +417,7 @@ internal class MainForm : Form
 
     private void SetupUi()
     {
-        Text = "X15 Control · Nako Edition v6.0";
+        Text = "X15 Control · Nako Edition v6.1";
         BackColor = Theme.BgWindow;
         ForeColor = Theme.TextMain;
         FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -491,7 +491,7 @@ internal class MainForm : Form
 
         _profNight.SetBounds(20, 270, 280, 50);
         _profNight.Title = "夜间极静";
-        _profNight.Subtitle = "风扇 ≤35% · 1.7 GHz · 关睿频";
+        _profNight.Subtitle = "风扇 ≤35% · 3.2 GHz · 节能睿频";
         _profNight.Accent = Theme.AccentBlue;
         _profNight.Click += (_, _) => ApplySyncProfile(SyncProfile.NightSilent, manual: true);
 
@@ -514,7 +514,7 @@ internal class MainForm : Form
         _cmbFreq.BackColor = Theme.BgCard;
         _cmbFreq.ForeColor = Theme.TextMain;
         _cmbFreq.FlatStyle = FlatStyle.Flat;
-        _cmbFreq.Items.AddRange(new object[] { "不限频", "3500 MHz", "2800 MHz", "2200 MHz", "1700 MHz", "1400 MHz" });
+        _cmbFreq.Items.AddRange(new object[] { "不限频", "3800 MHz", "3200 MHz", "2800 MHz", "2400 MHz", "2000 MHz" });
 
         _cmbBoost.SetBounds(122, 468, 96, 26);
         _cmbBoost.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -751,10 +751,10 @@ internal class MainForm : Form
     private void SetupTray()
     {
         var menu = new ContextMenuStrip();
-        menu.Items.Add("打开 X15 Control v6.0", null, (_, _) => ShowAndActivate());
+        menu.Items.Add("打开 X15 Control v6.1", null, (_, _) => ShowAndActivate());
         menu.Items.Add("显示/隐藏桌面悬浮窗", null, (_, _) => { if (_hud.Visible) _hud.Hide(); else _hud.Show(); SyncAllControls(); });
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("夜间极静（≤35% + 1.7G）", null, (_, _) => ApplySyncProfile(SyncProfile.NightSilent, manual: true));
+        menu.Items.Add("夜间极静（≤35% + 3.2G 流畅）", null, (_, _) => ApplySyncProfile(SyncProfile.NightSilent, manual: true));
         menu.Items.Add("日间均衡（节能睿频）", null, (_, _) => ApplySyncProfile(SyncProfile.DayBalanced, manual: true));
         menu.Items.Add("满血性能（激进睿频）", null, (_, _) => ApplySyncProfile(SyncProfile.Performance, manual: true));
         menu.Items.Add("一键强冷 60 秒", null, (_, _) => ToggleTurboFlush());
@@ -763,7 +763,7 @@ internal class MainForm : Form
         menu.Items.Add("还原原厂（风扇 + 电源）", null, (_, _) => RestoreAllStock());
         menu.Items.Add("退出", null, (_, _) => ReallyExit());
 
-        _tray = new NotifyIcon { Icon = SystemIcons.Application, Text = "X15 Control v6.0", Visible = true, ContextMenuStrip = menu };
+        _tray = new NotifyIcon { Icon = SystemIcons.Application, Text = "X15 Control v6.1", Visible = true, ContextMenuStrip = menu };
         _tray.DoubleClick += (_, _) => ShowAndActivate();
     }
 
@@ -787,8 +787,8 @@ internal class MainForm : Form
         if (!_cfg.BatteryAutoSave) return;
         if (!ac)
         {
-            Logger.Info($"检测到拔掉电源（当前电量 {pct}%），自动切至离电省电静音 (1400 MHz)");
-            PowerProfileManager.ApplyCustom(0, 1400);
+            Logger.Info($"检测到拔掉电源（当前电量 {pct}%），自动切至离电省电静音 (2400 MHz)");
+            PowerProfileManager.ApplyCustom(4, 2400);
             CurveManager.ReplaceCurves(CurveManager.NightCpu(), CurveManager.NightGpu());
             ApplyEditorCurve();
         }
@@ -835,7 +835,7 @@ internal class MainForm : Form
         _profBalanced.Active = active == SyncProfile.DayBalanced;
         _profPerf.Active = active == SyncProfile.Performance;
 
-        _cmbFreq.SelectedIndex = PowerProfileManager.CurrentMaxFreqMhz switch { 0 => 0, 3500 => 1, 2800 => 2, 2200 => 3, 1700 => 4, 1400 => 5, _ => 4 };
+        _cmbFreq.SelectedIndex = PowerProfileManager.CurrentMaxFreqMhz switch { 0 => 0, 3800 => 1, 3200 => 2, 2800 => 3, 2400 => 4, 2000 => 5, _ => 2 };
         _cmbBoost.SelectedIndex = PowerProfileManager.CurrentBoostMode switch { 0 => 0, 4 => 1, 2 => 2, _ => 0 };
 
         _tabCpu.Selected = _rightTab == 0; _tabCpu.Invalidate();
@@ -937,7 +937,7 @@ internal class MainForm : Form
     private void ApplyCustomPowerFromUi()
     {
         _manualOverrideThisSlot = true;
-        int freq = _cmbFreq.SelectedIndex switch { 0 => 0, 1 => 3500, 2 => 2800, 3 => 2200, 4 => 1700, 5 => 1400, _ => 1700 };
+        int freq = _cmbFreq.SelectedIndex switch { 0 => 0, 1 => 3800, 2 => 3200, 3 => 2800, 4 => 2400, 5 => 2000, _ => 3200 };
         int boost = _cmbBoost.SelectedIndex switch { 0 => 0, 1 => 4, 2 => 2, _ => 0 };
         if (PowerProfileManager.ApplyCustom(boost, freq))
         {
