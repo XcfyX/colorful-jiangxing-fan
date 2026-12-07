@@ -11,8 +11,8 @@ public class EcConfig
     public int DefaultMode { get; set; } = 6;
     public bool ApplyModeOnStart { get; set; } = true;
     public string ActiveProfile { get; set; } = "NightSilent";
-    public int CpuBoostMode { get; set; } = 0;
-    public int CpuMaxFreqMhz { get; set; } = 1700;
+    public int CpuBoostMode { get; set; } = 4;
+    public int CpuMaxFreqMhz { get; set; } = 3200;
     public bool SyncPowerWithFan { get; set; } = true;
     public bool AutoScheduleEnabled { get; set; } = true;
     public int NightStartHour { get; set; } = 23;
