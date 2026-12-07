@@ -1,11 +1,11 @@
 {
-  // X15 Control · Nako Edition v6.0 配置
+  // X15 Control · Nako Edition v6.1 配置
   "telemetryPollMs": 1000,
   "defaultMode": 6,
   "applyModeOnStart": true,
   "activeProfile": "NightSilent",
-  "cpuBoostMode": 0,
-  "cpuMaxFreqMhz": 1700,
+  "cpuBoostMode": 4,
+  "cpuMaxFreqMhz": 3200,
   "syncPowerWithFan": true,
   "autoScheduleEnabled": true,
   "nightStartHour": 23,
