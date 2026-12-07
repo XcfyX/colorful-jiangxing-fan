@@ -23,15 +23,15 @@ jobs:
         shell: pwsh
         run: |
           dotnet publish src/FanSilencer/FanSilencer.csproj -c Release -r win-x64 --no-self-contained -o dist
-          Compress-Archive -Path dist\* -DestinationPath X15-FanSilencer-Nako-v6.0.zip -Force
+          Compress-Archive -Path dist\* -DestinationPath X15-FanSilencer-Nako-v6.1.zip -Force
 
-      - name: Publish Release v6.0.0-nako
+      - name: Publish Release v6.1.0-nako
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release delete v6.0.0-nako --yes 2>$null
-          git push origin :refs/tags/v6.0.0-nako 2>$null
-          gh release create v6.0.0-nako X15-FanSilencer-Nako-v6.0.zip `
-            --title "X15 Control · Nako Edition v6.0 (Web Dashboard + Power Aware + System Toolkit)" `
-            --notes "v6.0 旗舰控制中心：内置暗色 Web 仪表盘 (http://127.0.0.1:18737/)、插电/电池自动感知省电切档、全新「系统工具」标签页（一键清缓存/释放内存/Top 6 内存进程雷达）。"
+          gh release delete v6.1.0-nako --yes 2>$null
+          git push origin :refs/tags/v6.1.0-nako 2>$null
+          gh release create v6.1.0-nako X15-FanSilencer-Nako-v6.1.zip `
+            --title "X15 Control · Nako Edition v6.1 (Smooth Silent Night)" `
+            --notes "v6.1 流畅静音调优：解除夜间过度降频卡顿，将夜间极静档调整为 3200 MHz + 节能睿频 + 100% 处理器状态 + EPP 45，同时保持 EC 风扇曲线 ≤35% 低噪运行。"
