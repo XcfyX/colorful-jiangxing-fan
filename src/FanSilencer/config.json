@@ -1,0 +1,21 @@
+{
+  // X15 Control · Nako Edition v7.0 配置
+  "telemetryPollMs": 1000,
+  "defaultMode": 6,
+  "applyModeOnStart": true,
+  "activeProfile": "NightSilent",
+  "cpuBoostMode": 4,
+  "cpuMaxFreqMhz": 0,
+  "syncPowerWithFan": true,
+  "autoScheduleEnabled": true,
+  "nightStartHour": 23,
+  "nightEndHour": 7,
+  "guardFanConflict": true,
+  "enableHotkeys": true,
+  "showMiniHud": true,
+  "appAutoSwitchEnabled": true,
+  "nightSilentLock": true,
+  "batteryAutoSave": true,
+  "localApiPort": 18737,
+  "performanceApps": ["blender", "Overwatch", "HogwartsLegacy", "Adobe Premiere Pro"]
+}
