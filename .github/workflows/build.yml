@@ -1,8 +1,12 @@
-name: Build and Release Nako Edition v7.0
+name: Build and Release Nako Edition v7.1
 on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
+
+concurrency:
+  group: build-release-v71
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -22,10 +26,10 @@ jobs:
         run: |
           Copy-Item src/FanSilencer/config.json publish_out/ -Force
           Copy-Item src/FanSilencer/curve.json publish_out/ -Force
-          Compress-Archive -Path publish_out/* -DestinationPath X15-FanSilencer-Nako-v7.0.zip -Force
-      - name: Release v7.0.0-nako
+          Compress-Archive -Path publish_out/* -DestinationPath X15-FanSilencer-Nako-v7.1.zip -Force
+      - name: Release v7.1.0-nako
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v7.0.0-nako
-          name: "X15 Control · Nako Edition v7.0 (Sidebar Craft UI + Zero-Lag Night)"
-          files: X15-FanSilencer-Nako-v7.0.zip
+          tag_name: v7.1.0-nako
+          name: "X15 Control · Nako Edition v7.1 (UI Typography Fix)"
+          files: X15-FanSilencer-Nako-v7.1.zip
