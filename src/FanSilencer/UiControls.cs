@@ -222,7 +222,7 @@ internal class SegmentedControl : Control
 
         if (Items.Length == 0) return;
         float segW = (Width - 6F) / Items.Length;
-        using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter };
 
         for (int i = 0; i < Items.Length; i++)
         {
