@@ -4,6 +4,9 @@
 
 专为 **夜间静音不卡顿**、**风扇与 CPU 性能同步调度** 以及 **低干扰深色硬件仪表界面** 打造。
 
+
+![X15 Control · Nako Edition v7.1](docs/screenshots/v7-overview.png)
+
 ---
 
 ## 核心特性（v7.1）
