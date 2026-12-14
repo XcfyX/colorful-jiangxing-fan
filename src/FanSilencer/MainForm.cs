@@ -274,7 +274,7 @@ internal class MainForm : Form
     {
         string appDir = AppContext.BaseDirectory;
         Logger.Init(Path.Combine(appDir, "logs"));
-        Logger.Info("===== X15 Control · Nako Edition v7.3 启动 =====");
+        Logger.Info("===== X15 Control · Nako Edition v7.4 启动 =====");
         SensorSource.Init();
 
         _cfg = EcConfig.Load(Path.Combine(appDir, "config.json"));
@@ -352,7 +352,7 @@ internal class MainForm : Form
                 var (ac, bat) = SystemTools.GetPowerInfo();
                 return new
                 {
-                    version = "7.3.0-nako",
+                    version = "7.4.0-nako",
                     acPlugged = ac,
                     batteryPct = bat,
                     profile = PowerProfileManager.CurrentProfile.ToString(),
@@ -393,7 +393,7 @@ internal class MainForm : Form
 
     private void SetupUi()
     {
-        Text = "X15 Control · v7.3";
+        Text = "X15 Control · v7.4";
         BackColor = Theme.BgWindow;
         ForeColor = Theme.TextMain;
         FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -408,7 +408,7 @@ internal class MainForm : Form
         var sideBorder = new Panel { Bounds = new Rectangle(185, 0, 1, 560), BackColor = Theme.BorderSub };
 
         var lblBrand = new Label { Bounds = new Rectangle(22, 20, 146, 26), Font = Theme.FontBrand, ForeColor = Theme.TextMain, Text = "X15 Control" };
-        var lblVer = new Label { Bounds = new Rectangle(22, 46, 140, 16), Font = Theme.FontSmall, ForeColor = Theme.TextMuted, Text = "Nako Edition · v7.3" };
+        var lblVer = new Label { Bounds = new Rectangle(22, 46, 140, 16), Font = Theme.FontSmall, ForeColor = Theme.TextMuted, Text = "Nako Edition · v7.4" };
 
         _navOverview.SetBounds(0, 84, 184, 40); _navOverview.Glyph = "◉"; _navOverview.Label = "仪表总览"; _navOverview.Active = true;
         _navOverview.Click += (_, _) => SwitchPage(0);
@@ -634,7 +634,7 @@ internal class MainForm : Form
     private void SetupTray()
     {
         var menu = new ContextMenuStrip();
-        menu.Items.Add("打开 X15 Control v7.3", null, (_, _) => ShowAndActivate());
+        menu.Items.Add("打开 X15 Control v7.4", null, (_, _) => ShowAndActivate());
         menu.Items.Add("显示/隐藏桌面悬浮窗", null, (_, _) => { if (_hud.Visible) _hud.Hide(); else _hud.Show(); SyncAllControls(); });
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("夜间极静（流畅 + 25–31% 轻音）", null, (_, _) => ApplySyncProfile(SyncProfile.NightSilent, manual: true));
@@ -646,7 +646,7 @@ internal class MainForm : Form
         menu.Items.Add("还原原厂（风扇 + 电源）", null, (_, _) => RestoreAllStock());
         menu.Items.Add("退出", null, (_, _) => ReallyExit());
 
-        _tray = new NotifyIcon { Icon = SystemIcons.Application, Text = "X15 Control v7.3", Visible = true, ContextMenuStrip = menu };
+        _tray = new NotifyIcon { Icon = SystemIcons.Application, Text = "X15 Control v7.4", Visible = true, ContextMenuStrip = menu };
         _tray.DoubleClick += (_, _) => ShowAndActivate();
     }
 
