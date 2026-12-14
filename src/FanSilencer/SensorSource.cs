@@ -22,7 +22,7 @@ internal static class SensorSource
             _computer = new Computer
             {
                 IsCpuEnabled = true,
-                IsGpuEnabled = true,
+                IsGpuEnabled = false, // Nako: 禁用 NVML 轮询，防止唤醒 Optimus 独显锁死 P0 35W；GPU 温度自动走零唤醒 EC 通道
                 IsMemoryEnabled = false,
                 IsMotherboardEnabled = false,
                 IsControllerEnabled = false,
