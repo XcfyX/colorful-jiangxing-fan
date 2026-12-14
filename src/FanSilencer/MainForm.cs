@@ -274,7 +274,7 @@ internal class MainForm : Form
     {
         string appDir = AppContext.BaseDirectory;
         Logger.Init(Path.Combine(appDir, "logs"));
-        Logger.Info("===== X15 Control · Nako Edition v7.1 启动 =====");
+        Logger.Info("===== X15 Control · Nako Edition v7.2 启动 =====");
         SensorSource.Init();
 
         _cfg = EcConfig.Load(Path.Combine(appDir, "config.json"));
@@ -352,7 +352,7 @@ internal class MainForm : Form
                 var (ac, bat) = SystemTools.GetPowerInfo();
                 return new
                 {
-                    version = "7.1.0-nako",
+                    version = "7.2.0-nako",
                     acPlugged = ac,
                     batteryPct = bat,
                     profile = PowerProfileManager.CurrentProfile.ToString(),
@@ -393,7 +393,7 @@ internal class MainForm : Form
 
     private void SetupUi()
     {
-        Text = "X15 Control · v7.1";
+        Text = "X15 Control · v7.2";
         BackColor = Theme.BgWindow;
         ForeColor = Theme.TextMain;
         FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -408,7 +408,7 @@ internal class MainForm : Form
         var sideBorder = new Panel { Bounds = new Rectangle(185, 0, 1, 560), BackColor = Theme.BorderSub };
 
         var lblBrand = new Label { Bounds = new Rectangle(22, 20, 146, 26), Font = Theme.FontBrand, ForeColor = Theme.TextMain, Text = "X15 Control" };
-        var lblVer = new Label { Bounds = new Rectangle(22, 46, 140, 16), Font = Theme.FontSmall, ForeColor = Theme.TextMuted, Text = "Nako Edition · v7.1" };
+        var lblVer = new Label { Bounds = new Rectangle(22, 46, 140, 16), Font = Theme.FontSmall, ForeColor = Theme.TextMuted, Text = "Nako Edition · v7.2" };
 
         _navOverview.SetBounds(0, 84, 184, 40); _navOverview.Glyph = "◉"; _navOverview.Label = "仪表总览"; _navOverview.Active = true;
         _navOverview.Click += (_, _) => SwitchPage(0);
@@ -473,7 +473,7 @@ internal class MainForm : Form
         var lblSec1 = new Label { Bounds = new Rectangle(28, 208, 300, 18), Font = Theme.FontSmall, ForeColor = Theme.TextMuted, Text = "性能与风扇一键联动  ·  Ctrl+Alt+1 / 2 / 3" };
 
         _profNight.SetBounds(28, 232, 218, 68);
-        _profNight.Title = "夜间极静"; _profNight.Subtitle = "流畅不卡 · 36–40% 轻音"; _profNight.TagText = "推荐"; _profNight.Accent = Theme.AccentBlue;
+        _profNight.Title = "夜间极静"; _profNight.Subtitle = "流畅不卡 · 25–31% 轻音"; _profNight.TagText = "推荐"; _profNight.Accent = Theme.AccentBlue;
         _profNight.Click += (_, _) => ApplySyncProfile(SyncProfile.NightSilent, manual: true);
 
         _profBalanced.SetBounds(258, 232, 218, 68);
@@ -634,10 +634,10 @@ internal class MainForm : Form
     private void SetupTray()
     {
         var menu = new ContextMenuStrip();
-        menu.Items.Add("打开 X15 Control v7.1", null, (_, _) => ShowAndActivate());
+        menu.Items.Add("打开 X15 Control v7.2", null, (_, _) => ShowAndActivate());
         menu.Items.Add("显示/隐藏桌面悬浮窗", null, (_, _) => { if (_hud.Visible) _hud.Hide(); else _hud.Show(); SyncAllControls(); });
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("夜间极静（流畅 + 36–40% 轻音）", null, (_, _) => ApplySyncProfile(SyncProfile.NightSilent, manual: true));
+        menu.Items.Add("夜间极静（流畅 + 25–31% 轻音）", null, (_, _) => ApplySyncProfile(SyncProfile.NightSilent, manual: true));
         menu.Items.Add("日间均衡（节能睿频）", null, (_, _) => ApplySyncProfile(SyncProfile.DayBalanced, manual: true));
         menu.Items.Add("满血性能（激进睿频）", null, (_, _) => ApplySyncProfile(SyncProfile.Performance, manual: true));
         menu.Items.Add("一键强冷 60 秒", null, (_, _) => ToggleTurboFlush());
@@ -646,7 +646,7 @@ internal class MainForm : Form
         menu.Items.Add("还原原厂（风扇 + 电源）", null, (_, _) => RestoreAllStock());
         menu.Items.Add("退出", null, (_, _) => ReallyExit());
 
-        _tray = new NotifyIcon { Icon = SystemIcons.Application, Text = "X15 Control v7.1", Visible = true, ContextMenuStrip = menu };
+        _tray = new NotifyIcon { Icon = SystemIcons.Application, Text = "X15 Control v7.2", Visible = true, ContextMenuStrip = menu };
         _tray.DoubleClick += (_, _) => ShowAndActivate();
     }
 
