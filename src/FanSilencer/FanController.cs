@@ -334,17 +334,16 @@ internal class FanController : IDisposable
                     int cpuT = _ctlCpu >= 0 ? _ctlCpu : 60;
                     int gpuT = _ctlGpu >= 0 ? _ctlGpu : 60;
 
-                    // 压制外部调度：CC3.0 / 热键改了模式 → 3 秒内顶回我们的曲线
-                    if (_tickCount % 3 == 0)
+                    // 压制外部调度：CC3.0 / DCHUService / 热键改了模式 → 每轮立即顶回静音曲线
                     {
                         var ad = OemChannel.GetAppData(4, 0, 8);
                         if (ad != null && ad.Length > 5 && ad[5] != 6)
                         {
-                            Logger.Info($"检测到外部模式变更(AppData={ad[5]})，重新压制为静音曲线");
+                            Logger.Info($"检测到外部模式变更(AppData={ad[5]})，立即重新压制为静音曲线");
                             CurveManager.Apply(CurveManager.Cpu, CurveManager.Gpu, cpuT, gpuT);
                         }
                     }
-                    // 每 30 秒无条件重申一次（覆盖表格被改但模式未变的情况）
+                    // 每 10 轮无条件重申一次（覆盖表格被改但模式未变的情况）
                     if (_tickCount % 10 == 0)
                     {
                         CurveManager.Apply(CurveManager.Cpu, CurveManager.Gpu, cpuT, gpuT);
@@ -354,31 +353,31 @@ internal class FanController : IDisposable
                     if (!warmingUp)
                         CurveManager.RefreshWindows(cpuT, gpuT);
 
-                    // 曲线遵循度检查：EC 实际占空比 vs 曲线期望。持续偏差 = 被外部软件
-                    // （CC3.0 性能模式等）绕过模式字节直接覆盖 → 重写一次并明示用户。
+                    // 曲线遵循度检查：忽略独显 D3cold 休眠 0% 停转，防止误报锁死重申；
+                    // 一旦检测到异常高转/外部覆盖（尤其 70%+ 突刺），立即重写压回！
                     if (Last.Valid && !warmingUp && _ctlCpu >= 0 && _ctlGpu >= 0)
                     {
                         int expectC = CurveManager.Cpu.DutyAt(_ctlCpu);
                         int actualC = Last.CpuDuty * 100 / 255;
                         int expectG = CurveManager.Gpu.DutyAt(_ctlGpu);
                         int actualG = Last.Gpu1Duty * 100 / 255;
-                        if (Math.Abs(actualC - expectC) >= 12 || Math.Abs(actualG - expectG) >= 12)
+                        bool gpuSleeping = _ctlGpu <= 35;
+                        bool cpuBad = actualC - expectC >= 8 || (expectC - actualC >= 15);
+                        bool gpuBad = gpuSleeping ? (actualG >= 35) : (Math.Abs(actualG - expectG) >= 8);
+                        bool spike = actualC >= 65 || actualG >= 65;
+
+                        if (cpuBad || gpuBad)
                         {
-                            if (++_deviateTicks >= 6)
+                            if (++_deviateTicks >= (spike ? 1 : 2))
                             {
-                                if (!_deviateWarned)
+                                CurveManager.Apply(CurveManager.Cpu, CurveManager.Gpu, cpuT, gpuT);
+                                if (!_deviateWarned || (DateTime.Now - _lastDevLog).TotalSeconds >= 60)
                                 {
                                     _deviateWarned = true;
-                                    string msg = $"检测到风扇曲线被外部覆盖（实际 {actualC}/{actualG}% vs 曲线 {expectC}/{expectG}%），已重新写入。" +
-                                                 "若持续出现，请退出 CC3.0 的性能模式或关闭 CC3.0";
+                                    _lastDevLog = DateTime.Now;
+                                    string msg = $"检测到外部抢占风控（实际 {actualC}/{actualG}% vs 曲线 {expectC}/{(gpuSleeping ? 0 : expectG)}%），已立即重新压制";
                                     Logger.Info(msg);
                                     RaiseAlert(msg);
-                                    CurveManager.Apply(CurveManager.Cpu, CurveManager.Gpu, cpuT, gpuT);
-                                }
-                                else if ((DateTime.Now - _lastDevLog).TotalSeconds >= 60)
-                                {
-                                    _lastDevLog = DateTime.Now;
-                                    Logger.Info($"曲线仍被外部覆盖: 实际 {actualC}/{actualG}% vs 曲线 {expectC}/{expectG}%（CC3.0 性能模式？）");
                                 }
                             }
                         }
