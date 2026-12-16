@@ -163,14 +163,17 @@ internal static class SystemTools
     public static int KillConflictingFanTools()
     {
         int killed = 0;
-        foreach (var p in Process.GetProcessesByName("FanSpeedSetting"))
+        foreach (var procName in new[] { "FanSpeedSetting", "OSDUtility", "CRPS", "CClnk" })
         {
-            try { p.Kill(true); killed++; }
-            catch { }
-            finally { p.Dispose(); }
+            foreach (var p in Process.GetProcessesByName(procName))
+            {
+                try { p.Kill(true); killed++; }
+                catch { }
+                finally { p.Dispose(); }
+            }
         }
         if (killed > 0)
-            Logger.Info($"冲突守卫：已自动终止抢占风控的 FanSpeedSetting.exe (x{killed})");
+            Logger.Info($"冲突守卫：已自动终止抢占风控的 OEM 进程 (x{killed})");
         return killed;
     }
 }
